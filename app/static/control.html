@@ -228,6 +228,47 @@
       grid-template-rows: auto 1fr;
       overflow: hidden;
     }
+    #panel-charts.active {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      overflow: hidden;
+      background: #000;
+    }
+    .charts-toolbar {
+      display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center;
+      padding: 0.45rem 0.75rem; border-bottom: 1px solid #1a1a1a;
+      font-family: "IBM Plex Mono", monospace; font-size: 10px;
+      color: #777; letter-spacing: 0.06em; text-transform: uppercase;
+    }
+    .charts-toolbar select {
+      width: auto; min-width: 220px; margin: 0; background: #0a0a0a; border-color: #333;
+      color: #ddd; font-size: 11px; text-transform: none; letter-spacing: 0;
+    }
+    .charts-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 280px;
+      min-height: 0; height: 100%;
+    }
+    @media (max-width: 900px) {
+      .charts-body { grid-template-columns: 1fr; grid-template-rows: minmax(320px, 1fr) auto; }
+    }
+    #chartSvgHost {
+      overflow: auto; background: #050805; display: flex; align-items: flex-start; justify-content: center;
+      padding: 0.75rem;
+    }
+    #chartSvgHost svg { max-width: 100%; height: auto; background: #0b0f0c; }
+    .chart-side {
+      border-left: 1px solid #1a1a1a; padding: 0.75rem; overflow: auto;
+      font-family: "IBM Plex Mono", monospace; font-size: 11px; color: #aaa;
+    }
+    .chart-side h3 {
+      margin: 0 0 0.5rem; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #bbb;
+    }
+    .chart-side .route {
+      color: #8fbf8f; margin: 0.4rem 0 0.8rem; line-height: 1.45;
+    }
+    .chart-side .freq-row { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.2rem 0; color: #888; }
+    .chart-side .freq-row b { color: #ddd; font-weight: 500; }
     .map-body {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 300px;
@@ -244,6 +285,10 @@
       flex-direction: column;
       min-height: 0;
       overflow: hidden;
+    }
+    .map-freq-panel.map-freq-focus {
+      border-left-color: #2a5a3a;
+      box-shadow: inset 2px 0 0 #7dffa0;
     }
     .map-freq-h {
       font-family: "IBM Plex Mono", monospace;
@@ -496,10 +541,47 @@
       height: 22px;
       display: block;
       filter: drop-shadow(0 0 1px #000);
+      pointer-events: auto;
     }
     .nato-marker.selected {
       filter: drop-shadow(0 0 3px rgba(125, 255, 160, 0.85));
     }
+    .nato-hit {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .nato-hit .nato-marker { width: 22px; height: 22px; }
+    .map-popup .leaflet-popup-content-wrapper,
+    .map-popup .leaflet-popup-tip {
+      background: #0a0a0a;
+      color: #ddd;
+      border: 1px solid #333;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .map-popup .leaflet-popup-content {
+      margin: 0.55rem 0.65rem;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      min-width: 160px;
+    }
+    .map-popup-title {
+      color: #fff;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 0.35rem;
+    }
+    .map-popup-row {
+      display: grid;
+      grid-template-columns: 58px 1fr;
+      gap: 0.35rem;
+      color: #aaa;
+    }
+    .map-popup-row b { color: #ddd; font-weight: 500; }
     #leafletMap {
       width: 100%;
       height: 100%;
@@ -551,6 +633,7 @@
   <div class="tabs">
     <button class="tab active" data-tab="control" type="button">Control</button>
     <button class="tab" data-tab="map" type="button">Map</button>
+    <button class="tab" data-tab="charts" type="button">Charts</button>
     <button class="tab" data-tab="settings" type="button">Settings</button>
   </div>
   <div class="status-strip" id="statusPill"><b>BOOT</b></div>
@@ -752,6 +835,27 @@
   </div>
 </section>
 
+<section class="panel" id="panel-charts">
+  <div class="charts-toolbar">
+    <strong>Taxi charts</strong>
+    <select id="chartAirport"></select>
+    <span id="chartSource">—</span>
+    <div class="spacer"></div>
+    <span id="chartHint">In-game sign names · also published to DCS kneeboard</span>
+  </div>
+  <div class="charts-body">
+    <div id="chartSvgHost">—</div>
+    <aside class="chart-side">
+      <h3>Active route</h3>
+      <div class="route" id="chartRoute">—</div>
+      <h3>Frequencies</h3>
+      <div id="chartFreqs">—</div>
+      <h3>Kneeboard</h3>
+      <div id="chartKneeboard" style="color:#666;word-break:break-all">—</div>
+    </aside>
+  </div>
+</section>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"></script>
@@ -788,6 +892,9 @@ function setTab(name){
   } else {
     stopMapStream();
   }
+  if(name==='charts'){
+    loadChartsIndex().then(()=>selectChart(document.getElementById('chartAirport').value || 'UGSB'));
+  }
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setTab(t.dataset.tab));
 
@@ -802,6 +909,36 @@ async function boot(){
   const jet = aircraft.find(x=>x.id===st.aircraft.id) || aircraft[0];
   if(jet) selectJet(jet.id, false);
   document.getElementById('mapTitle').textContent = (mp.map?.name || mp.theater || 'AO').toUpperCase();
+  loadChartsIndex().catch(()=>{});
+}
+
+let chartsIndex=[];
+async function loadChartsIndex(){
+  const data = await j('/api/charts');
+  chartsIndex = data.charts || [];
+  const sel = document.getElementById('chartAirport');
+  if (!sel) return;
+  sel.innerHTML = chartsIndex.map(c=>
+    `<option value="${c.icao}">${c.icao} · ${c.name} · ${c.sign_source||'derived'}</option>`
+  ).join('');
+  sel.onchange = ()=> selectChart(sel.value);
+}
+async function selectChart(icao){
+  if (!icao) return;
+  const sel = document.getElementById('chartAirport');
+  if (sel && sel.value !== icao) sel.value = icao;
+  const data = await j(`/api/charts/${encodeURIComponent(icao)}`);
+  document.getElementById('chartSource').textContent =
+    (data.sign_source === 'in_game') ? 'IN-GAME SIGNS' : 'DERIVED LAYOUT';
+  document.getElementById('chartSvgHost').innerHTML = data.svg || '—';
+  const route = (data.route_active || []).join(', ') || '—';
+  document.getElementById('chartRoute').textContent =
+    `RWY ${data.active_runway || '—'} via ${route}, hold short runway ${data.active_runway || '—'}`;
+  document.getElementById('chartFreqs').innerHTML = (data.frequencies||[]).map(f=>
+    `<div class="freq-row"><span>${f.facility}</span><b>${Number(f.frequency_mhz).toFixed(3)}</b></div>`
+  ).join('') || '—';
+  document.getElementById('chartKneeboard').textContent =
+    (data.kneeboard_paths||[]).slice(0,2).join('\n') || 'Kneeboard publish off / unavailable';
 }
 
 function renderJets(){
@@ -849,11 +986,14 @@ function stationFacilityOrder(facility){
 }
 function stationsForAirport(icao, name){
   const code = (icao || '').toUpperCase();
-  const nm = (name || '').toLowerCase();
+  const nm = String(name || '').toLowerCase().trim();
+  const token = nm.split(/[\s_/.-]+/).filter(Boolean)[0] || '';
   return (stations || []).filter(s => {
     if (code && String(s.airport_icao || '').toUpperCase() === code) return true;
-    if (nm && String(s.callsign || '').toLowerCase().includes(nm.split(' ')[0])) return true;
-    return false;
+    if (!token || token.length < 3) return false;
+    const cs = String(s.callsign || '').toLowerCase();
+    const facIcao = String(s.airport_icao || '').toLowerCase();
+    return cs.includes(token) || facIcao === token;
   }).sort((a, b) => {
     const fa = stationFacilityOrder(a.facility);
     const fb = stationFacilityOrder(b.facility);
@@ -861,7 +1001,13 @@ function stationsForAirport(icao, name){
     return Number(a.frequency_mhz) - Number(b.frequency_mhz);
   });
 }
-function nearestTheaterAirport(lat, lon, maxNm=8){
+function airportsWithFrequencies(){
+  const icaos = new Set(
+    (stations || []).map(s => String(s.airport_icao || '').toUpperCase()).filter(Boolean)
+  );
+  return (mapData?.airports || []).filter(a => icaos.has(String(a.icao || '').toUpperCase()));
+}
+function nearestTheaterAirport(lat, lon, maxNm=12){
   const list = mapData?.airports || [];
   let best = null, bestNm = maxNm;
   for (const a of list) {
@@ -872,13 +1018,32 @@ function nearestTheaterAirport(lat, lon, maxNm=8){
   }
   return best;
 }
-function selectMapAirport(icao, name){
+function resolveAirportFromPoint(lat, lon, fallbackName){
+  const match = nearestTheaterAirport(lat, lon);
+  if (match) return { icao: match.icao, name: match.name };
+  // Name fallback against theater catalog
+  const nm = String(fallbackName || '').toLowerCase();
+  const hit = (mapData?.airports || []).find(a => {
+    const an = String(a.name || '').toLowerCase();
+    return an && nm && (an.includes(nm) || nm.includes(an) || an.split(' ')[0] === nm.split(' ')[0]);
+  });
+  if (hit) return { icao: hit.icao, name: hit.name };
+  return { icao: null, name: fallbackName || 'Airport' };
+}
+function selectMapAirport(icao, name, opts={}){
   selectedMapAirport = { icao: icao || null, name: name || icao || 'Airport' };
   renderMapFrequencies();
-  // Don't redraw overlays here — recreating markers would kill the click popup.
+  const panel = document.querySelector('.map-freq-panel');
+  if (panel) panel.classList.add('map-freq-focus');
+  if (opts.redraw && mapReady) {
+    // Deferred so Leaflet can finish opening the popup from this click.
+    setTimeout(()=>{ if (mapReady) drawMapOverlays(); }, 280);
+  }
 }
 function clearMapAirport(){
   selectedMapAirport = null;
+  const panel = document.querySelector('.map-freq-panel');
+  if (panel) panel.classList.remove('map-freq-focus');
   renderMapFrequencies();
   if (mapReady) drawMapOverlays();
 }
@@ -889,60 +1054,32 @@ function renderMapFrequencies(){
   if (!box) return;
   if (clearBtn) clearBtn.hidden = !selectedMapAirport;
 
-  let list;
-  if (selectedMapAirport) {
-    list = stationsForAirport(selectedMapAirport.icao, selectedMapAirport.name);
-    const label = selectedMapAirport.icao
-      ? `${selectedMapAirport.icao} ${selectedMapAirport.name || ''}`.trim()
-      : (selectedMapAirport.name || 'Airport');
-    if (countEl) countEl.textContent = list.length ? label : `${label} · no freqs`;
-    if (!list.length) {
-      box.innerHTML = `<div class="map-freq-hint">No theater freqs matched for ${label}.</div>`;
-      return;
-    }
-  } else {
-    list = (stations || []).slice().sort((a, b) => {
-      const aa = a.airport_icao || (a.agency === 'awacs' ? 'ZZAWACS' : a.agency === 'jtac' ? 'ZZJTAC' : 'ZZZ');
-      const bb = b.airport_icao || (b.agency === 'awacs' ? 'ZZAWACS' : b.agency === 'jtac' ? 'ZZJTAC' : 'ZZZ');
-      if (aa !== bb) return aa.localeCompare(bb);
-      const fa = stationFacilityOrder(a.facility);
-      const fb = stationFacilityOrder(b.facility);
-      if (fa !== fb) return fa - fb;
-      return Number(a.frequency_mhz) - Number(b.frequency_mhz);
-    });
-    if (countEl) countEl.textContent = list.length ? `${list.length} · click airport` : '—';
-    if (!list.length) {
-      box.innerHTML = `<div class="map-freq-hint">No stations loaded.</div>`;
-      return;
-    }
+  if (!selectedMapAirport) {
+    if (countEl) countEl.textContent = 'click airport';
+    box.innerHTML = `<div class="map-freq-hint">Click an airport marker to list ATIS / Ground / Tower / Approach freqs for that field. Click a freq to tune the active COM.</div>`;
+    return;
   }
 
-  const groups = [];
-  let cur = null;
-  for (const s of list) {
-    const key = selectedMapAirport
-      ? String(s.facility || 'NET').toUpperCase()
-      : (s.airport_icao || (s.agency === 'awacs' ? 'AWACS' : s.agency === 'jtac' ? 'JTAC' : 'NET'));
-    if (!cur || cur.key !== key) {
-      cur = { key, rows: [] };
-      groups.push(cur);
-    }
-    cur.rows.push(s);
+  const list = stationsForAirport(selectedMapAirport.icao, selectedMapAirport.name);
+  const label = selectedMapAirport.icao
+    ? `${selectedMapAirport.icao} · ${selectedMapAirport.name || ''}`.trim()
+    : (selectedMapAirport.name || 'Airport');
+  if (countEl) countEl.textContent = list.length ? `${list.length} freqs` : 'no freqs';
+  if (!list.length) {
+    box.innerHTML = `<div class="map-freq-hint">No theater freqs matched for <b style="color:#ccc">${label}</b>.</div>`;
+    return;
   }
+
   const active = state ? Number(state.freq_mhz) : NaN;
-  box.innerHTML = groups.map(g => {
-    const rows = g.rows.map(s => {
-      const on = Number.isFinite(active) && Math.abs(Number(s.frequency_mhz) - active) < 0.001;
-      const meta = selectedMapAirport
-        ? `${s.callsign}`
-        : `${s.facility} · ${s.callsign}`;
-      return `<button type="button" class="map-freq-row${on?' active':''}" data-mhz="${s.frequency_mhz}">
-        <span class="map-freq-mhz">${Number(s.frequency_mhz).toFixed(3)}</span>
-        <span class="map-freq-meta">${meta}</span>
-      </button>`;
-    }).join('');
-    return `<div class="map-freq-group">${g.key}</div>${rows}`;
+  const head = `<div class="map-freq-group">${label}</div>`;
+  const rows = list.map(s => {
+    const on = Number.isFinite(active) && Math.abs(Number(s.frequency_mhz) - active) < 0.001;
+    return `<button type="button" class="map-freq-row${on?' active':''}" data-mhz="${s.frequency_mhz}">
+      <span class="map-freq-mhz">${Number(s.frequency_mhz).toFixed(3)}</span>
+      <span class="map-freq-meta">${s.facility} · ${s.callsign}</span>
+    </button>`;
   }).join('');
+  box.innerHTML = head + rows;
   box.querySelectorAll('.map-freq-row').forEach(btn => {
     btn.onclick = async () => {
       const f = Number(btn.dataset.mhz);
@@ -955,11 +1092,26 @@ function renderMapFrequencies(){
 function airportFreqPopupHtml(icao, name){
   const list = stationsForAirport(icao, name);
   const title = icao ? `${icao} · ${name || ''}`.trim() : (name || 'Airport');
-  if (!list.length) return `<b>${title}</b><br><span style="color:#888">No freqs on file</span>`;
+  if (!list.length) {
+    return `<div class="map-popup-title">${title}</div><div style="color:#888">No freqs on file</div>`;
+  }
   const rows = list.map(s =>
-    `${Number(s.frequency_mhz).toFixed(3)}&nbsp;&nbsp;${s.facility}`
-  ).join('<br>');
-  return `<b>${title}</b><br>${rows}`;
+    `<div class="map-popup-row"><b>${Number(s.frequency_mhz).toFixed(3)}</b><span>${s.facility}</span></div>`
+  ).join('');
+  return `<div class="map-popup-title">${title}</div>${rows}`;
+}
+function bindAirportMarker(marker, icao, name){
+  marker.bindTooltip((icao ? icao + ' ' : '') + (name || ''), {
+    className: 'map-label map-label-airfield',
+    direction: 'right',
+    offset: [14, 0],
+  });
+  marker.bindPopup(airportFreqPopupHtml(icao, name), { className: 'map-popup', maxWidth: 240 });
+  marker.on('click', (ev) => {
+    if (ev?.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent);
+    selectMapAirport(icao, name, { redraw: true });
+  });
+  return marker;
 }
 function updateStation(){
   const f=activeTxFreq();
@@ -1198,7 +1350,11 @@ function natoSvg(kind, opts={}){
 }
 function natoIcon(kind, opts={}){
   const size = opts.size || 22;
-  return iconDiv(natoSvg(kind, opts), size);
+  const hit = opts.hit ? size + 6 : size;
+  const html = opts.hit
+    ? `<div class="nato-hit">${natoSvg(kind, opts)}</div>`
+    : natoSvg(kind, opts);
+  return iconDiv(html, hit);
 }
 function trackNatoKind(t){
   const air = t.kind !== 'ground';
@@ -1316,31 +1472,45 @@ function drawMapOverlays(){
   const showTheater = document.getElementById('showTheaterAirports')?.checked;
   const hasMission = !!(mapData.mission?.has_picture || (mapData.tracks||[]).length || mapData.ownship);
 
-  // Live / loaded mission airdromes first
+  // Always draw airports that have theater freqs so they stay clickable in a live mission.
+  const drawnIcaos = new Set();
+  for (const a of airportsWithFrequencies()) {
+    const selected = !!(selectedMapAirport && selectedMapAirport.icao === a.icao);
+    const m = L.marker([a.lat, a.lon], {
+      icon: natoIcon('airfield', { selected, hit: true }),
+      zIndexOffset: 400,
+    }).addTo(overlayGroup);
+    bindAirportMarker(m, a.icao, a.name);
+    drawnIcaos.add(String(a.icao || '').toUpperCase());
+  }
+
+  // Live mission airdromes (may duplicate theater fields — still bind freqs via nearest match)
   for (const a of mapData.mission_airdromes || []) {
-    const match = nearestTheaterAirport(a.lat, a.lon);
-    const icao = match?.icao || null;
-    const name = match?.name || a.name;
+    const resolved = resolveAirportFromPoint(a.lat, a.lon, a.name);
+    const icao = resolved.icao;
+    if (icao && drawnIcaos.has(String(icao).toUpperCase())) continue;
+    const name = resolved.name || a.name;
     const selected = !!(selectedMapAirport && (
       (icao && selectedMapAirport.icao === icao) ||
       (!icao && selectedMapAirport.name === name)
     ));
-    const m = L.marker([a.lat, a.lon], { icon: natoIcon('airfield', { selected }) })
-      .bindTooltip('AD ' + a.name, {className:'map-label map-label-airfield', direction:'right', permanent:true, offset:[12,0]})
-      .bindPopup(airportFreqPopupHtml(icao, name), {className:'map-popup', maxWidth:220})
-      .addTo(overlayGroup);
-    m.on('click', () => selectMapAirport(icao, name));
+    const m = L.marker([a.lat, a.lon], {
+      icon: natoIcon('airfield', { selected, hit: true }),
+      zIndexOffset: 350,
+    }).addTo(overlayGroup);
+    bindAirportMarker(m, icao, name);
   }
 
-  // Theater airports only when toggled or no live mission picture yet
+  // Extra theater airports (no freq file) only when toggled / no mission picture
   if (showTheater || !hasMission) {
     for (const a of mapData.airports || []) {
+      if (drawnIcaos.has(String(a.icao || '').toUpperCase())) continue;
       const selected = !!(selectedMapAirport && selectedMapAirport.icao === a.icao);
-      const m = L.marker([a.lat, a.lon], { icon: natoIcon('airfield', { selected }) })
-        .bindTooltip((a.icao ? a.icao + ' ' : '') + a.name, {className:'map-label map-label-airfield', direction:'right', offset:[12,0]})
-        .bindPopup(airportFreqPopupHtml(a.icao, a.name), {className:'map-popup', maxWidth:220})
-        .addTo(overlayGroup);
-      m.on('click', () => selectMapAirport(a.icao, a.name));
+      const m = L.marker([a.lat, a.lon], {
+        icon: natoIcon('airfield', { selected, hit: true }),
+        zIndexOffset: 300,
+      }).addTo(overlayGroup);
+      bindAirportMarker(m, a.icao, a.name);
     }
   }
 

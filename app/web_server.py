@@ -87,6 +87,19 @@ def api_stations() -> dict[str, Any]:
     return {"stations": SESSION.stations()}
 
 
+@app.get("/api/charts")
+def api_charts() -> dict[str, Any]:
+    return SESSION.charts_index()
+
+
+@app.get("/api/charts/{icao}")
+def api_chart(icao: str) -> dict[str, Any]:
+    payload = SESSION.chart_for_icao(icao)
+    if payload is None:
+        raise HTTPException(404, f"no taxi chart for {icao}")
+    return payload
+
+
 @app.get("/api/map")
 def api_map() -> dict[str, Any]:
     return SESSION.map_snapshot()

@@ -207,6 +207,33 @@ def default_kneeboard_root(profile: str = "DCS") -> Path:
     return home / "Saved Games" / profile / "Kneeboard"
 
 
+def write_kneeboard_image(
+    img: Image.Image,
+    *,
+    aircraft_id: str,
+    filename: str,
+    profile: str = "DCS",
+    also_local: Path | None = None,
+) -> list[Path]:
+    """Write a ready PNG into global + aircraft Kneeboard folders."""
+    root = default_kneeboard_root(profile)
+    targets = [root]
+    for folder in KNEEBOARD_FOLDERS.get(aircraft_id, [aircraft_id] if aircraft_id else []):
+        targets.append(root / folder)
+    if also_local is not None:
+        targets.append(also_local)
+
+    written: list[Path] = []
+    for folder in targets:
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / filename
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        img.save(tmp, format="PNG", optimize=True)
+        os.replace(tmp, path)
+        written.append(path)
+    return written
+
+
 def write_kneeboard_pages(
     nine: dict[str, Any] | None,
     *,
@@ -237,20 +264,10 @@ def write_kneeboard_pages(
         brief_number=brief_number,
         awaiting=awaiting,
     )
-
-    root = default_kneeboard_root(profile)
-    targets = [root]
-    for folder in KNEEBOARD_FOLDERS.get(aircraft_id, [aircraft_id] if aircraft_id else []):
-        targets.append(root / folder)
-    if also_local is not None:
-        targets.append(also_local)
-
-    written: list[Path] = []
-    for folder in targets:
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / filename
-        tmp = path.with_suffix(path.suffix + ".tmp")
-        img.save(tmp, format="PNG", optimize=True)
-        os.replace(tmp, path)
-        written.append(path)
-    return written
+    return write_kneeboard_image(
+        img,
+        aircraft_id=aircraft_id,
+        filename=filename,
+        profile=profile,
+        also_local=also_local,
+    )

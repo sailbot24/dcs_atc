@@ -1,0 +1,2123 @@
+{
+  "theater": "caucasus",
+  "airports": {
+    "UGSB": {
+      "icao": "UGSB",
+      "name": "Batumi",
+      "sign_source": "in_game",
+      "active_runway": "13",
+      "taxiways": [
+        "Bravo",
+        "Charlie",
+        "Delta",
+        "Echo",
+        "Whiskey"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_13": [
+          0.28,
+          0.34
+        ],
+        "hs_31": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Charlie"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Delta"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Charlie"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Delta"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "13",
+          "taxiway": "Charlie",
+          "node": "hs_13"
+        },
+        {
+          "runway": "31",
+          "taxiway": "Delta",
+          "node": "hs_31"
+        }
+      ],
+      "routes": {
+        "to_runway_13": [
+          "Bravo",
+          "Charlie"
+        ],
+        "to_runway_31": [
+          "Bravo",
+          "Delta"
+        ],
+        "to_parking": [
+          "Charlie",
+          "Bravo"
+        ],
+        "apron": [
+          "Bravo"
+        ]
+      }
+    },
+    "UGKS": {
+      "icao": "UGKS",
+      "name": "Senaki-Kolkhi",
+      "sign_source": "in_game",
+      "active_runway": "09",
+      "taxiways": [
+        "Bravo",
+        "Echo",
+        "Delta"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_09": [
+          0.28,
+          0.34
+        ],
+        "hs_27": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Echo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Delta"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Echo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Delta"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "09",
+          "taxiway": "Echo",
+          "node": "hs_09"
+        },
+        {
+          "runway": "27",
+          "taxiway": "Delta",
+          "node": "hs_27"
+        }
+      ],
+      "routes": {
+        "to_runway_09": [
+          "Bravo",
+          "Echo"
+        ],
+        "to_runway_27": [
+          "Bravo",
+          "Echo"
+        ],
+        "to_parking": [
+          "Echo",
+          "Bravo"
+        ],
+        "apron": [
+          "Bravo"
+        ]
+      }
+    },
+    "UGSS": {
+      "icao": "UGSS",
+      "name": "Sukhumi-Babushara",
+      "sign_source": "in_game",
+      "active_runway": "12",
+      "taxiways": [
+        "Alpha",
+        "Bravo",
+        "Charlie"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_12": [
+          0.28,
+          0.34
+        ],
+        "hs_30": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Charlie"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Charlie"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "12",
+          "taxiway": "Bravo",
+          "node": "hs_12"
+        },
+        {
+          "runway": "30",
+          "taxiway": "Charlie",
+          "node": "hs_30"
+        }
+      ],
+      "routes": {
+        "to_runway_12": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_30": [
+          "Alpha",
+          "Charlie"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "URMO": {
+      "icao": "URMO",
+      "name": "Beslan",
+      "sign_source": "in_game",
+      "active_runway": "10",
+      "taxiways": [
+        "Alpha",
+        "Bravo",
+        "Charlie"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_10": [
+          0.28,
+          0.34
+        ],
+        "hs_28": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Charlie"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Charlie"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "10",
+          "taxiway": "Bravo",
+          "node": "hs_10"
+        },
+        {
+          "runway": "28",
+          "taxiway": "Charlie",
+          "node": "hs_28"
+        }
+      ],
+      "routes": {
+        "to_runway_10": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_28": [
+          "Alpha",
+          "Charlie"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "UGTB": {
+      "icao": "UGTB",
+      "name": "Tbilisi-Lochini",
+      "sign_source": "in_game",
+      "active_runway": "13R",
+      "taxiways": [
+        "Bravo",
+        "Charlie",
+        "Alpha"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_13R": [
+          0.28,
+          0.34
+        ],
+        "hs_31L": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Charlie"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Alpha"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Charlie"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Alpha"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "13R",
+          "taxiway": "Charlie",
+          "node": "hs_13R"
+        },
+        {
+          "runway": "31L",
+          "taxiway": "Alpha",
+          "node": "hs_31L"
+        }
+      ],
+      "routes": {
+        "to_runway_13R": [
+          "Bravo",
+          "Charlie"
+        ],
+        "to_runway_31L": [
+          "Bravo",
+          "Alpha"
+        ],
+        "to_parking": [
+          "Charlie",
+          "Bravo"
+        ],
+        "apron": [
+          "Bravo"
+        ]
+      }
+    },
+    "UG27": {
+      "icao": "UG27",
+      "name": "Vaziani",
+      "sign_source": "in_game",
+      "active_runway": "13",
+      "taxiways": [
+        "Foxtrot",
+        "Bravo",
+        "Delta"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_13": [
+          0.28,
+          0.34
+        ],
+        "hs_31": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Foxtrot"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Delta"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Delta"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "13",
+          "taxiway": "Bravo",
+          "node": "hs_13"
+        },
+        {
+          "runway": "31",
+          "taxiway": "Delta",
+          "node": "hs_31"
+        }
+      ],
+      "routes": {
+        "to_runway_13": [
+          "Foxtrot",
+          "Bravo"
+        ],
+        "to_runway_31": [
+          "Foxtrot",
+          "Bravo"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Foxtrot"
+        ],
+        "apron": [
+          "Foxtrot"
+        ]
+      }
+    },
+    "UGKO": {
+      "icao": "UGKO",
+      "name": "Kutaisi",
+      "sign_source": "derived",
+      "active_runway": "07",
+      "taxiways": [
+        "Charlie",
+        "Delta",
+        "Echo"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_07": [
+          0.28,
+          0.34
+        ],
+        "hs_25": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Charlie"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Delta"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Echo"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Delta"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Echo"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "07",
+          "taxiway": "Delta",
+          "node": "hs_07"
+        },
+        {
+          "runway": "25",
+          "taxiway": "Echo",
+          "node": "hs_25"
+        }
+      ],
+      "routes": {
+        "to_runway_07": [
+          "Charlie",
+          "Delta"
+        ],
+        "to_runway_25": [
+          "Charlie",
+          "Echo"
+        ],
+        "to_parking": [
+          "Delta",
+          "Charlie"
+        ],
+        "apron": [
+          "Charlie"
+        ]
+      }
+    },
+    "UGSK": {
+      "icao": "UGSK",
+      "name": "Kobuleti",
+      "sign_source": "derived",
+      "active_runway": "07",
+      "taxiways": [
+        "Alpha",
+        "Bravo"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_07": [
+          0.28,
+          0.34
+        ],
+        "hs_25": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Bravo"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Bravo"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "07",
+          "taxiway": "Bravo",
+          "node": "hs_07"
+        },
+        {
+          "runway": "25",
+          "taxiway": "Bravo",
+          "node": "hs_25"
+        }
+      ],
+      "routes": {
+        "to_runway_07": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_25": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "UG24": {
+      "icao": "UG24",
+      "name": "Soganlug",
+      "sign_source": "derived",
+      "active_runway": "14",
+      "taxiways": [
+        "Alpha",
+        "Bravo"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_14": [
+          0.28,
+          0.34
+        ],
+        "hs_32": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Bravo"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Bravo"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "14",
+          "taxiway": "Bravo",
+          "node": "hs_14"
+        },
+        {
+          "runway": "32",
+          "taxiway": "Bravo",
+          "node": "hs_32"
+        }
+      ],
+      "routes": {
+        "to_runway_14": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_32": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "UG23": {
+      "icao": "UG23",
+      "name": "Gudauta",
+      "sign_source": "derived",
+      "active_runway": "15",
+      "taxiways": [
+        "Alpha",
+        "Bravo"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_15": [
+          0.28,
+          0.34
+        ],
+        "hs_33": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Bravo"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Bravo"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "15",
+          "taxiway": "Bravo",
+          "node": "hs_15"
+        },
+        {
+          "runway": "33",
+          "taxiway": "Bravo",
+          "node": "hs_33"
+        }
+      ],
+      "routes": {
+        "to_runway_15": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_33": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "URSS": {
+      "icao": "URSS",
+      "name": "Sochi-Adler",
+      "sign_source": "derived",
+      "active_runway": "06",
+      "taxiways": [
+        "Alpha",
+        "Bravo",
+        "Charlie"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_06": [
+          0.28,
+          0.34
+        ],
+        "hs_24": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Charlie"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Charlie"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "06",
+          "taxiway": "Bravo",
+          "node": "hs_06"
+        },
+        {
+          "runway": "24",
+          "taxiway": "Charlie",
+          "node": "hs_24"
+        }
+      ],
+      "routes": {
+        "to_runway_06": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_24": [
+          "Alpha",
+          "Charlie"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "URKG": {
+      "icao": "URKG",
+      "name": "Gelendzhik",
+      "sign_source": "derived",
+      "active_runway": "01",
+      "taxiways": [
+        "Alpha",
+        "Bravo"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_01": [
+          0.28,
+          0.34
+        ],
+        "hs_19": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Bravo"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Bravo"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "01",
+          "taxiway": "Bravo",
+          "node": "hs_01"
+        },
+        {
+          "runway": "19",
+          "taxiway": "Bravo",
+          "node": "hs_19"
+        }
+      ],
+      "routes": {
+        "to_runway_01": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_19": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "URKA": {
+      "icao": "URKA",
+      "name": "Anapa-Vityazevo",
+      "sign_source": "derived",
+      "active_runway": "04",
+      "taxiways": [
+        "Alpha",
+        "Bravo",
+        "Charlie"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_04": [
+          0.28,
+          0.34
+        ],
+        "hs_22": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Charlie"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Charlie"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "04",
+          "taxiway": "Bravo",
+          "node": "hs_04"
+        },
+        {
+          "runway": "22",
+          "taxiway": "Charlie",
+          "node": "hs_22"
+        }
+      ],
+      "routes": {
+        "to_runway_04": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_22": [
+          "Alpha",
+          "Charlie"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "URKW": {
+      "icao": "URKW",
+      "name": "Krymsk",
+      "sign_source": "derived",
+      "active_runway": "04",
+      "taxiways": [
+        "Alpha",
+        "Bravo"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_04": [
+          0.28,
+          0.34
+        ],
+        "hs_22": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Bravo"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Bravo"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "04",
+          "taxiway": "Bravo",
+          "node": "hs_04"
+        },
+        {
+          "runway": "22",
+          "taxiway": "Bravo",
+          "node": "hs_22"
+        }
+      ],
+      "routes": {
+        "to_runway_04": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_22": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "URKN": {
+      "icao": "URKN",
+      "name": "Novorossiysk",
+      "sign_source": "derived",
+      "active_runway": "04",
+      "taxiways": [
+        "Alpha",
+        "Bravo"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_04": [
+          0.28,
+          0.34
+        ],
+        "hs_22": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Bravo"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Bravo"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "04",
+          "taxiway": "Bravo",
+          "node": "hs_04"
+        },
+        {
+          "runway": "22",
+          "taxiway": "Bravo",
+          "node": "hs_22"
+        }
+      ],
+      "routes": {
+        "to_runway_04": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_22": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "URKL": {
+      "icao": "URKL",
+      "name": "Krasnodar-Center",
+      "sign_source": "derived",
+      "active_runway": "09",
+      "taxiways": [
+        "Alpha",
+        "Bravo"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_09": [
+          0.28,
+          0.34
+        ],
+        "hs_27": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Bravo"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Bravo"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "09",
+          "taxiway": "Bravo",
+          "node": "hs_09"
+        },
+        {
+          "runway": "27",
+          "taxiway": "Bravo",
+          "node": "hs_27"
+        }
+      ],
+      "routes": {
+        "to_runway_09": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_27": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "URKK": {
+      "icao": "URKK",
+      "name": "Krasnodar-Pashkovsky",
+      "sign_source": "derived",
+      "active_runway": "23L",
+      "taxiways": [
+        "Alpha",
+        "Bravo",
+        "Charlie"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_05R": [
+          0.28,
+          0.34
+        ],
+        "hs_23L": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Charlie"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Charlie"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "05R",
+          "taxiway": "Bravo",
+          "node": "hs_05R"
+        },
+        {
+          "runway": "23L",
+          "taxiway": "Charlie",
+          "node": "hs_23L"
+        }
+      ],
+      "routes": {
+        "to_runway_05R": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_23L": [
+          "Alpha",
+          "Charlie"
+        ],
+        "to_parking": [
+          "Charlie",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "URKM": {
+      "icao": "URKM",
+      "name": "Maykop-Khanskaya",
+      "sign_source": "derived",
+      "active_runway": "04",
+      "taxiways": [
+        "Alpha",
+        "Bravo"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_04": [
+          0.28,
+          0.34
+        ],
+        "hs_22": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Bravo"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Bravo"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "04",
+          "taxiway": "Bravo",
+          "node": "hs_04"
+        },
+        {
+          "runway": "22",
+          "taxiway": "Bravo",
+          "node": "hs_22"
+        }
+      ],
+      "routes": {
+        "to_runway_04": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_22": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "URMM": {
+      "icao": "URMM",
+      "name": "Mineralnye Vody",
+      "sign_source": "derived",
+      "active_runway": "12",
+      "taxiways": [
+        "Alpha",
+        "Bravo",
+        "Charlie"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_12": [
+          0.28,
+          0.34
+        ],
+        "hs_30": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Charlie"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Charlie"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "12",
+          "taxiway": "Bravo",
+          "node": "hs_12"
+        },
+        {
+          "runway": "30",
+          "taxiway": "Charlie",
+          "node": "hs_30"
+        }
+      ],
+      "routes": {
+        "to_runway_12": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_30": [
+          "Alpha",
+          "Charlie"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "URMN": {
+      "icao": "URMN",
+      "name": "Nalchik",
+      "sign_source": "derived",
+      "active_runway": "24",
+      "taxiways": [
+        "Alpha",
+        "Bravo"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_06": [
+          0.28,
+          0.34
+        ],
+        "hs_24": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Bravo"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Bravo"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "06",
+          "taxiway": "Bravo",
+          "node": "hs_06"
+        },
+        {
+          "runway": "24",
+          "taxiway": "Bravo",
+          "node": "hs_24"
+        }
+      ],
+      "routes": {
+        "to_runway_06": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_24": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    },
+    "XRMF": {
+      "icao": "XRMF",
+      "name": "Mozdok",
+      "sign_source": "derived",
+      "active_runway": "08",
+      "taxiways": [
+        "Alpha",
+        "Bravo"
+      ],
+      "nodes": {
+        "rwy_a": [
+          0.12,
+          0.28
+        ],
+        "rwy_b": [
+          0.88,
+          0.28
+        ],
+        "apron": [
+          0.5,
+          0.72
+        ],
+        "mid": [
+          0.5,
+          0.48
+        ],
+        "exita": [
+          0.28,
+          0.38
+        ],
+        "exitb": [
+          0.72,
+          0.38
+        ],
+        "hs_08": [
+          0.28,
+          0.34
+        ],
+        "hs_26": [
+          0.72,
+          0.34
+        ]
+      },
+      "segments": [
+        {
+          "from": "apron",
+          "to": "mid",
+          "name": "Alpha"
+        },
+        {
+          "from": "mid",
+          "to": "exita",
+          "name": "Bravo"
+        },
+        {
+          "from": "mid",
+          "to": "exitb",
+          "name": "Bravo"
+        },
+        {
+          "from": "exita",
+          "to": "rwy_a",
+          "name": "Bravo"
+        },
+        {
+          "from": "exitb",
+          "to": "rwy_b",
+          "name": "Bravo"
+        }
+      ],
+      "hold_shorts": [
+        {
+          "runway": "08",
+          "taxiway": "Bravo",
+          "node": "hs_08"
+        },
+        {
+          "runway": "26",
+          "taxiway": "Bravo",
+          "node": "hs_26"
+        }
+      ],
+      "routes": {
+        "to_runway_08": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_runway_26": [
+          "Alpha",
+          "Bravo"
+        ],
+        "to_parking": [
+          "Bravo",
+          "Alpha"
+        ],
+        "apron": [
+          "Alpha"
+        ]
+      }
+    }
+  }
+}

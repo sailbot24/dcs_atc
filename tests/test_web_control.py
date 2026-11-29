@@ -25,6 +25,8 @@ def test_web_dashboard_and_radio():
     assert "COM1 PTT" in r.text
     assert "COM2 PTT" in r.text
     assert 'id="atisStrip"' in r.text
+    assert 'data-tab="charts"' in r.text
+    assert 'id="chartSvgHost"' in r.text
     assert 'id="radio1Disp"' in r.text
     assert 'id="radio2Disp"' in r.text
     assert 'id="com1Role"' in r.text
@@ -51,8 +53,10 @@ def test_web_dashboard_and_radio():
     assert any(abs(float(s["frequency_mhz"]) - 131.0) < 0.001 for s in map_body["stations"])
     assert 'id="mapFreqList"' in r.text
     assert 'id="mapFreqClear"' in r.text
-    assert "Click an airport on the map" in r.text
+    assert "Click an airport marker" in r.text
     assert "selectMapAirport" in r.text
+    assert "airportsWithFrequencies" in r.text
+    assert "bindAirportMarker" in r.text
     assert "natoSvg" in r.text
     assert "natoIcon" in r.text
     assert "box-shadow: inset 0 0 0 1px #fff" in r.text

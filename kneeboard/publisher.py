@@ -4,15 +4,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from kneeboard.render import LIVE_FILENAME, write_kneeboard_pages
+from charts.taxi_render import render_taxi_png, taxi_chart_filename
+from kneeboard.render import LIVE_FILENAME, write_kneeboard_image, write_kneeboard_pages
 from jtac.nine_line import NineLine
 
 
 @dataclass
 class KneeboardPublisher:
     """
-    Publishes each new JTAC 9-line onto the DCS kneeboard as a filled-in pilot card.
-    Same filename every time so the page updates in place when a new brief arrives.
+    Publishes JTAC 9-line cards and active-airport taxi charts onto the DCS kneeboard.
+    9-line uses a fixed live filename; taxi charts use 02_DCS-ATC_TAXI_{ICAO}.png.
     """
 
     aircraft_id: str = "A-10C_2"
@@ -22,6 +23,8 @@ class KneeboardPublisher:
     also_local: Path | None = field(default_factory=lambda: Path("exports") / "kneeboard")
     brief_number: int = 0
     last_paths: list[Path] = field(default_factory=list)
+    last_taxi_paths: list[Path] = field(default_factory=list)
+    last_taxi_icao: str | None = None
 
     def configure(
         self,
@@ -89,3 +92,22 @@ class KneeboardPublisher:
             filename=LIVE_FILENAME,
         )
         return self.last_paths
+
+    def publish_taxi_chart(self, net: dict[str, Any]) -> list[Path]:
+        """Rasterize taxi network and write into Saved Games Kneeboard folders."""
+        if not self.enabled or not net:
+            return []
+        icao = str(net.get("icao") or "").upper()
+        if not icao:
+            return []
+        img = render_taxi_png(net)
+        paths = write_kneeboard_image(
+            img,
+            aircraft_id=self.aircraft_id,
+            filename=taxi_chart_filename(icao),
+            profile=self.profile,
+            also_local=self.also_local,
+        )
+        self.last_taxi_paths = paths
+        self.last_taxi_icao = icao
+        return paths

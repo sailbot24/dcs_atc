@@ -17,6 +17,8 @@ def load_theater(name: str = "caucasus") -> dict[str, Any]:
     agencies = _read_json(root / "agencies.json")
     map_path = root / "map.json"
     theater_map = _read_json(map_path) if map_path.exists() else _default_map(airports)
+    taxi_path = root / "taxi_networks.json"
+    taxi_networks = _read_json(taxi_path) if taxi_path.exists() else {"airports": {}}
     return {
         "name": name,
         "airports": airports,
@@ -24,6 +26,7 @@ def load_theater(name: str = "caucasus") -> dict[str, Any]:
         "navdata": nav,
         "agencies": agencies,
         "map": theater_map,
+        "taxi_networks": taxi_networks,
         "root": root,
     }
 

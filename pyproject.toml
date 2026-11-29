@@ -37,6 +37,7 @@ include = [
   "world*",
   "radio*",
   "speech*",
+  "charts*",
   "atc*",
   "ifr*",
   "awacs*",
@@ -49,5 +50,5 @@ include = [
 ]
 
 [tool.setuptools.package-data]
-data = ["theaters/**/*.json", "theaters/**/*.yaml", "phraseology/**/*.json", "samples/**/*"]
+data = ["theaters/**/*.json", "theaters/**/*.yaml", "theaters/**/*.svg", "phraseology/**/*.json", "samples/**/*"]
 bridge = ["lua/**/*.lua"]

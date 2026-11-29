@@ -68,21 +68,33 @@ class Platform:
                 awacs_name = s.callsign
                 break
 
+        taxi_nets = (self.theater.get("taxi_networks") or {}).get("airports") or {}
         self.atc_by_icao: dict[str, ATCEngine] = {}
         for a in airports:
             icao = a["icao"]
             rw = a.get("active_runway", "13")
+            net = taxi_nets.get(icao) or {}
+            taxi_routes = dict(net.get("routes") or a.get("taxi") or {})
             taxi_out = (
-                a.get("taxi", {}).get(f"to_runway_{rw}")
-                or next(iter([v for k, v in (a.get("taxi") or {}).items() if k.startswith("to_runway")]), None)
+                taxi_routes.get(f"to_runway_{rw}")
+                or a.get("taxi", {}).get(f"to_runway_{rw}")
+                or next(iter([v for k, v in taxi_routes.items() if k.startswith("to_runway")]), None)
                 or ["Alpha"]
             )
-            taxi_in = a.get("taxi", {}).get("to_parking") or ["Alpha"]
+            taxi_in = taxi_routes.get("to_parking") or a.get("taxi", {}).get("to_parking") or ["Alpha"]
+            headings = {
+                str(r["id"]): float(r.get("heading") or 0.0) for r in (a.get("runways") or []) if r.get("id")
+            }
             dep_name, dep_freq = None, None
+            tower_name, tower_freq = None, None
             for s in stations:
-                if (s.airport_icao or "") == icao and s.facility.upper() == "DEPARTURE":
+                if (s.airport_icao or "") != icao:
+                    continue
+                fac = s.facility.upper()
+                if fac == "DEPARTURE":
                     dep_name, dep_freq = s.callsign, s.frequency_mhz
-                    break
+                if fac == "TOWER":
+                    tower_name, tower_freq = s.callsign, s.frequency_mhz
             self.atc_by_icao[icao] = ATCEngine(
                 airport_icao=icao,
                 airport_name=a["name"],
@@ -90,7 +102,11 @@ class Platform:
                 active_runway=rw,
                 taxi_out=list(taxi_out),
                 taxi_in=list(taxi_in),
+                taxi_routes=taxi_routes,
+                runway_headings=headings,
                 wind=f"{int(a.get('runways', [{}])[0].get('heading', 130))} at 6",
+                tower_name=tower_name,
+                tower_freq=tower_freq,
                 dep_name=dep_name,
                 dep_freq=dep_freq,
                 awacs_name=awacs_name,
@@ -160,6 +176,7 @@ class Platform:
                 tasking=jt["tasking_callsign"],
                 terminal=jt["terminal_callsign"],
             )
+            self.publish_taxi_for_icao("UGSB")
 
         def atc_handler(intent, world, station):
             icao = station.airport_icao or "UGSB"
@@ -233,8 +250,22 @@ class Platform:
             tasking=self.jtac.tasking_callsign,
             terminal=self.jtac.terminal_callsign,
         )
+        icao = self.kneeboard.last_taxi_icao or "UGSB"
+        self.publish_taxi_for_icao(icao)
+
+    def publish_taxi_for_icao(self, icao: str | None) -> list:
+        if not icao or not self.kneeboard.enabled:
+            return []
+        nets = (self.theater.get("taxi_networks") or {}).get("airports") or {}
+        net = nets.get(icao)
+        if not net:
+            return []
+        return self.kneeboard.publish_taxi_chart(net)
 
     def set_tuned_freq(self, freq_mhz: float) -> None:
+        station = self.router.station_for_freq(freq_mhz)
+        if station and station.airport_icao:
+            self.publish_taxi_for_icao(station.airport_icao)
         if self.world.ownship:
             self.world.ownship.freq_mhz = freq_mhz
         else:

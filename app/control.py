@@ -447,6 +447,64 @@ class ControlSession:
             for s in p.router.stations
         ]
 
+    def charts_index(self) -> dict[str, Any]:
+        p = self._ensure_platform()
+        nets = (p.theater.get("taxi_networks") or {}).get("airports") or {}
+        items = []
+        for a in p.theater["airports"]["airports"]:
+            icao = a["icao"]
+            net = nets.get(icao) or {}
+            items.append(
+                {
+                    "icao": icao,
+                    "name": a["name"],
+                    "kind": a.get("kind"),
+                    "airspace": a.get("airspace"),
+                    "sign_source": net.get("sign_source") or "derived",
+                    "active_runway": a.get("active_runway"),
+                }
+            )
+        return {"theater": self.theater, "charts": items}
+
+    def chart_for_icao(self, icao: str) -> dict[str, Any] | None:
+        from charts.taxi_render import render_taxi_svg, theater_charts_dir
+
+        p = self._ensure_platform()
+        key = str(icao or "").upper()
+        nets = (p.theater.get("taxi_networks") or {}).get("airports") or {}
+        net = nets.get(key)
+        if not net:
+            return None
+        svg_path = theater_charts_dir(self.theater) / f"{key}.svg"
+        svg = svg_path.read_text(encoding="utf-8") if svg_path.exists() else render_taxi_svg(net)
+        # Ensure kneeboard has this chart when viewed
+        paths = p.publish_taxi_for_icao(key)
+        freqs = [
+            {
+                "facility": s.facility,
+                "callsign": s.callsign,
+                "frequency_mhz": s.frequency_mhz,
+            }
+            for s in p.router.stations
+            if (s.airport_icao or "") == key
+        ]
+        active = net.get("active_runway")
+        routes = net.get("routes") or {}
+        return {
+            "icao": key,
+            "name": net.get("name"),
+            "sign_source": net.get("sign_source"),
+            "active_runway": active,
+            "routes": routes,
+            "taxiways": net.get("taxiways") or [],
+            "hold_shorts": net.get("hold_shorts") or [],
+            "frequencies": freqs,
+            "svg": svg,
+            "kneeboard_paths": [str(x) for x in paths],
+            "route_active": routes.get(f"to_runway_{active}")
+            or next((v for k, v in routes.items() if k.startswith("to_runway_")), []),
+        }
+
     def _atis_station(self, freq_mhz: float, p: Platform | None = None) -> Station | None:
         plat = p or self._ensure_platform()
         for s in plat.router.stations:

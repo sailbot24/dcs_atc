@@ -112,8 +112,12 @@ class ATCEngine:
         active_runway: str = "13",
         taxi_out: list[str] | None = None,
         taxi_in: list[str] | None = None,
+        taxi_routes: dict[str, list[str]] | None = None,
+        runway_headings: dict[str, float] | None = None,
         wind: str = "130 at 6",
         qnh: str = "2992",
+        tower_name: str | None = None,
+        tower_freq: float | None = None,
         dep_name: str | None = None,
         dep_freq: float | None = None,
         awacs_name: str | None = "Overlord",
@@ -127,8 +131,16 @@ class ATCEngine:
         self.active_runway = active_runway
         self.wind = wind
         self.qnh = qnh
-        self.taxi_out = list(taxi_out or ["Alpha", "Bravo"])
-        self.taxi_in = list(taxi_in or ["Alpha"])
+        self.taxi_routes = dict(taxi_routes or {})
+        self.runway_headings = dict(runway_headings or {})
+        self.taxi_out = list(
+            taxi_out
+            or self.taxi_routes.get(f"to_runway_{active_runway}")
+            or ["Alpha", "Bravo"]
+        )
+        self.taxi_in = list(taxi_in or self.taxi_routes.get("to_parking") or ["Alpha"])
+        self.tower_name = tower_name or f"{airport_name} Tower"
+        self.tower_freq = tower_freq
         self.dep_name = dep_name
         self.dep_freq = dep_freq
         self.awacs_name = awacs_name
@@ -143,10 +155,55 @@ class ATCEngine:
         if callsign not in self.states:
             self.states[callsign] = PilotATCState(
                 runway=self.active_runway,
-                taxi_route=list(self.taxi_out),
+                taxi_route=list(self._route_for_runway(self.active_runway)),
                 parking_route=list(self.taxi_in),
             )
         return self.states[callsign]
+
+    def _route_for_runway(self, runway: str) -> list[str]:
+        key = f"to_runway_{runway}"
+        if key in self.taxi_routes:
+            return list(self.taxi_routes[key])
+        for k, v in self.taxi_routes.items():
+            if k.startswith("to_runway_"):
+                return list(v)
+        return list(self.taxi_out)
+
+    def _push_face(self, runway: str) -> str:
+        hdg = float(self.runway_headings.get(runway) or 180.0)
+        # Face roughly toward runway heading for departure
+        cardinals = (
+            (45, "north"),
+            (135, "east"),
+            (225, "south"),
+            (315, "west"),
+            (360, "north"),
+        )
+        for limit, name in cardinals:
+            if hdg <= limit:
+                return name
+        return "south"
+
+    def _with_ground_facts(
+        self,
+        msg: RadioMessage,
+        *,
+        template_key: str,
+        slots: dict[str, Any],
+        must_include: list[str] | None = None,
+    ) -> RadioMessage:
+        facts = RadioFacts(
+            facility=msg.facility,
+            callsign=msg.callsign,
+            intent=template_key,
+            style="mil_nato" if self.style == "military" else "civ",
+            template_key=template_key,
+            fallback_text=msg.text,
+            slots={"template_facility": "GROUND", **slots},
+            must_include=must_include or [],
+        )
+        msg.facts = facts.model_dump()
+        return msg
 
     def reset(self) -> None:
         """Clear all pilot ATC phases / clearances for a respawn or retry."""
@@ -267,14 +324,20 @@ class ATCEngine:
             st.phase = "started"
             st.last_clearance = clr
             world.add_clearance(unit_key, "GROUND", "startup", clr.model_dump())
-            return self._msg(station, clr, expect_readback=False)
+            msg = self._msg(station, clr, expect_readback=False)
+            return self._with_ground_facts(
+                msg,
+                template_key="startup",
+                slots={"callsign": cs, "facility": station.callsign},
+            )
 
         if intent.name == IntentName.REQUEST_PUSHBACK:
+            face = self._push_face(st.runway)
             clr = Clearance(
                 kind="pushback",
                 facility="GROUND",
                 callsign=cs,
-                text_items={"face": "south"},
+                text_items={"face": face},
             )
             st.phase = "push"
             st.last_clearance = clr
@@ -284,18 +347,19 @@ class ATCEngine:
         if intent.name == IntentName.REQUEST_TAXI_PARKING or (
             intent.name == IntentName.REQUEST_TAXI and st.phase in {"landed", "taxi_in"}
         ):
+            park_route = list(self.taxi_routes.get("to_parking") or st.parking_route)
+            st.parking_route = park_route
             clr = Clearance(
                 kind="taxi_parking",
                 facility="GROUND",
                 callsign=cs,
-                route=list(st.parking_route),
+                route=park_route,
                 text_items={"parking": "parking"},
             )
             st.phase = "taxi_in"
             st.last_clearance = clr
             world.add_clearance(unit_key, "GROUND", "taxi_parking", clr.model_dump())
-            msg = self._msg(station, clr)
-            return msg
+            return self._msg(station, clr)
 
         if intent.name in {IntentName.REQUEST_TAXI, IntentName.READY} and st.phase in {
             "apron",
@@ -303,21 +367,46 @@ class ATCEngine:
             "push",
             "taxi",
         }:
+            route = self._route_for_runway(st.runway)
+            st.taxi_route = list(route)
+            twr = self.tower_name
+            freq = self.tower_freq
             clr = Clearance(
                 kind="taxi",
                 facility="GROUND",
                 callsign=cs,
                 runway=st.runway,
-                route=list(st.taxi_route),
+                route=list(route),
                 hold_short=True,
+                frequency_mhz=freq,
+                text_items={
+                    "next": twr,
+                    "tower": twr,
+                    "tower_freq": f"{freq:.3f}" if freq else "",
+                },
             )
             st.phase = "holding"
             st.last_clearance = clr
             world.add_clearance(unit_key, "GROUND", "taxi", clr.model_dump())
             msg = self._msg(station, clr)
-            twr = "tower"
-            msg.text += f" Contact {twr} when ready."
-            return msg
+            if freq:
+                msg.text += f" Contact {twr} {freq:.3f} when ready."
+            else:
+                msg.text += f" Contact {twr} when ready."
+            route_txt = ", ".join(route)
+            return self._with_ground_facts(
+                msg,
+                template_key="taxi",
+                slots={
+                    "callsign": cs,
+                    "facility": station.callsign,
+                    "route": route_txt,
+                    "runway": st.runway,
+                    "tower": twr,
+                    "tower_freq": f"{freq:.3f}" if freq else "",
+                },
+                must_include=[st.runway, *route],
+            )
 
         if intent.name == IntentName.RUNWAY_VACATED:
             st.phase = "landed"
