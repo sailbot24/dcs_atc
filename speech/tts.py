@@ -72,37 +72,45 @@ class SilentBackend(AnyBackend):
 
 
 class PocketBackend(AnyBackend):
-    def __init__(self, voice: str) -> None:
-        # Import may fail if pocket-tts not installed — caller handles.
-        import pocket_tts  # type: ignore
+    """Pocket TTS ≥4.x (Kyutai) — TTSModel.load_model + generate_audio_stream."""
 
-        self._mod = pocket_tts
-        self.voice = voice
-        self.sample_rate = getattr(pocket_tts, "SAMPLE_RATE", 24000)
-        # Best-effort warm API variants
-        if hasattr(pocket_tts, "load"):
-            pocket_tts.load()
+    def __init__(self, voice: str) -> None:
+        from pocket_tts import TTSModel
+        from pocket_tts.default_parameters import (
+            DEFAULT_LANGUAGE,
+            get_default_voice_for_language,
+        )
+
+        self._model = TTSModel.load_model()
+        self.sample_rate = int(self._model.sample_rate)
+        voice_id = voice if voice and voice != "default" else get_default_voice_for_language(DEFAULT_LANGUAGE)
+        self.voice = str(voice_id)
+        self._state = self._model.get_state_for_audio_prompt(self.voice)
 
     def speak_stream(self, text: str) -> tuple[Iterator[np.ndarray], float]:
         t = Timer()
         q: queue.Queue[np.ndarray | None] = queue.Queue()
         ttfb_box = {"ms": None}
+        spoken = (text or "").strip() or " "
 
         def worker() -> None:
             try:
-                if hasattr(self._mod, "stream"):
-                    first = True
-                    for chunk in self._mod.stream(text, voice=self.voice):
-                        arr = np.asarray(chunk, dtype=np.float32)
-                        if first:
-                            ttfb_box["ms"] = t.ms()
-                            first = False
+                # Rough token budget from text length; pocket-tts defaults max_tokens=50.
+                max_tokens = max(50, min(400, int(len(spoken.split()) * 8) + 40))
+                first = True
+                for chunk in self._model.generate_audio_stream(
+                    self._state,
+                    spoken,
+                    max_tokens=max_tokens,
+                    copy_state=True,
+                ):
+                    arr = np.asarray(chunk.detach().cpu().numpy(), dtype=np.float32).reshape(-1)
+                    if first:
+                        ttfb_box["ms"] = t.ms()
+                        first = False
+                    if arr.size:
                         q.put(arr)
-                elif hasattr(self._mod, "generate"):
-                    audio = self._mod.generate(text, voice=self.voice)
-                    ttfb_box["ms"] = t.ms()
-                    q.put(np.asarray(audio, dtype=np.float32))
-                else:
+                if first:
                     ttfb_box["ms"] = t.ms()
                     q.put(np.zeros(int(self.sample_rate * 0.05), dtype=np.float32))
             except Exception:
@@ -114,14 +122,6 @@ class PocketBackend(AnyBackend):
 
         threading.Thread(target=worker, daemon=True).start()
 
-        def gen() -> Iterator[np.ndarray]:
-            while True:
-                item = q.get()
-                if item is None:
-                    break
-                yield item
-
-        # Wait briefly for first chunk to set TTFB
         first = q.get()
         ttfb = ttfb_box["ms"] if ttfb_box["ms"] is not None else t.ms()
 

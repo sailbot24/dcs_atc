@@ -8,6 +8,7 @@ from typing import Any
 from radio.contracts import Clearance, Intent, IntentName, RadioMessage
 from radio.discipline import RadioDiscipline
 from radio.facts import RadioFacts
+from radio import handoff as handoff_seq
 from radio.phraseology import message_from_clearance
 from radio.router import Station
 from world.state import WorldState
@@ -112,12 +113,17 @@ class ATCEngine:
         active_runway: str = "13",
         taxi_out: list[str] | None = None,
         taxi_in: list[str] | None = None,
+        taxi_routes: dict[str, list[str]] | None = None,
+        runway_headings: dict[str, float] | None = None,
         wind: str = "130 at 6",
         qnh: str = "2992",
+        tower_name: str | None = None,
+        tower_freq: float | None = None,
         dep_name: str | None = None,
         dep_freq: float | None = None,
         awacs_name: str | None = "Overlord",
         awacs_freq: float | None = 251.0,
+        stations: list[Station] | None = None,
         discipline: RadioDiscipline | None = None,
     ) -> None:
         self.airport_icao = airport_icao
@@ -127,13 +133,76 @@ class ATCEngine:
         self.active_runway = active_runway
         self.wind = wind
         self.qnh = qnh
-        self.taxi_out = list(taxi_out or ["Alpha", "Bravo"])
-        self.taxi_in = list(taxi_in or ["Alpha"])
+        self.taxi_routes = dict(taxi_routes or {})
+        self.runway_headings = dict(runway_headings or {})
+        self.taxi_out = list(
+            taxi_out
+            or self.taxi_routes.get(f"to_runway_{active_runway}")
+            or ["Alpha", "Bravo"]
+        )
+        self.taxi_in = list(taxi_in or self.taxi_routes.get("to_parking") or ["Alpha"])
+        self.tower_name = tower_name or f"{airport_name} Tower"
+        self.tower_freq = tower_freq
         self.dep_name = dep_name
         self.dep_freq = dep_freq
         self.awacs_name = awacs_name
         self.awacs_freq = awacs_freq
+        self.stations = list(stations or [])
         self.discipline = discipline or RadioDiscipline.from_env()
+
+    def _next_handoff(
+        self,
+        current: str,
+        *,
+        context: str | None = None,
+        dest_icao: str | None = None,
+        lane: handoff_seq.ControlLane | None = None,
+    ) -> handoff_seq.HandoffTarget | None:
+        target = handoff_seq.next_after(
+            current,
+            self.stations,
+            airport_kind=self.kind,
+            origin_icao=self.airport_icao,
+            dest_icao=dest_icao or self.airport_icao,
+            context=context,
+            lane=lane,
+        )
+        if target is not None:
+            return target
+        # Fall back to ctor-injected names when stations list is empty (unit tests).
+        if current.upper() == "GROUND" and self.tower_name:
+            return handoff_seq.HandoffTarget(
+                facility="TOWER",
+                callsign=self.tower_name,
+                frequency_mhz=float(self.tower_freq or 0.0),
+                airport_icao=self.airport_icao,
+            )
+        if current.upper() == "TOWER" and (context or "").lower() in {"landing", "vacated", "inbound"}:
+            gnd = handoff_seq.resolve(self.stations, "GROUND", airport_icao=self.airport_icao)
+            if gnd:
+                return gnd
+            return None
+        if current.upper() == "TOWER":
+            if self.kind == "military" and self.awacs_name and self.awacs_freq:
+                return handoff_seq.HandoffTarget(
+                    facility="AWACS",
+                    callsign=self.awacs_name,
+                    frequency_mhz=float(self.awacs_freq),
+                )
+            if self.dep_name and self.dep_freq:
+                return handoff_seq.HandoffTarget(
+                    facility="DEPARTURE",
+                    callsign=self.dep_name,
+                    frequency_mhz=float(self.dep_freq),
+                    airport_icao=self.airport_icao,
+                )
+            if self.awacs_name and self.awacs_freq:
+                return handoff_seq.HandoffTarget(
+                    facility="AWACS",
+                    callsign=self.awacs_name,
+                    frequency_mhz=float(self.awacs_freq),
+                )
+        return None
 
     @property
     def style(self) -> str:
@@ -143,10 +212,55 @@ class ATCEngine:
         if callsign not in self.states:
             self.states[callsign] = PilotATCState(
                 runway=self.active_runway,
-                taxi_route=list(self.taxi_out),
+                taxi_route=list(self._route_for_runway(self.active_runway)),
                 parking_route=list(self.taxi_in),
             )
         return self.states[callsign]
+
+    def _route_for_runway(self, runway: str) -> list[str]:
+        key = f"to_runway_{runway}"
+        if key in self.taxi_routes:
+            return list(self.taxi_routes[key])
+        for k, v in self.taxi_routes.items():
+            if k.startswith("to_runway_"):
+                return list(v)
+        return list(self.taxi_out)
+
+    def _push_face(self, runway: str) -> str:
+        hdg = float(self.runway_headings.get(runway) or 180.0)
+        # Face roughly toward runway heading for departure
+        cardinals = (
+            (45, "north"),
+            (135, "east"),
+            (225, "south"),
+            (315, "west"),
+            (360, "north"),
+        )
+        for limit, name in cardinals:
+            if hdg <= limit:
+                return name
+        return "south"
+
+    def _with_ground_facts(
+        self,
+        msg: RadioMessage,
+        *,
+        template_key: str,
+        slots: dict[str, Any],
+        must_include: list[str] | None = None,
+    ) -> RadioMessage:
+        facts = RadioFacts(
+            facility=msg.facility,
+            callsign=msg.callsign,
+            intent=template_key,
+            style="mil_nato" if self.style == "military" else "civ",
+            template_key=template_key,
+            fallback_text=msg.text,
+            slots={"template_facility": "GROUND", **slots},
+            must_include=must_include or [],
+        )
+        msg.facts = facts.model_dump()
+        return msg
 
     def reset(self) -> None:
         """Clear all pilot ATC phases / clearances for a respawn or retry."""
@@ -169,9 +283,20 @@ class ATCEngine:
         if intent.name == IntentName.SAY_AGAIN and st.last_clearance:
             return self._msg(station, st.last_clearance)
 
+        # Pilot accepts Contact/Switch while still on this freq → short roger; next listens when they tune.
+        if intent.name == IntentName.ACCEPT_HANDOFF and not handoff_seq.is_listening(world, station):
+            return RadioMessage(
+                facility=station.callsign,
+                callsign=cs,
+                text=handoff_seq.accept_ack_text(cs, station.callsign, world),
+            )
+
         if facility == "GROUND":
             return self._ground(intent, cs, st, station, world, unit_key)
         if facility == "TOWER":
+            # Arrival on armed Tower after Approach handoff
+            if handoff_seq.is_listening(world, station):
+                handoff_seq.mark_arrived(world, station)
             return self._tower(intent, cs, st, station, world, unit_key)
         if facility in {"CLEARANCE", "DEPARTURE", "APPROACH"}:
             return RadioMessage(
@@ -267,14 +392,20 @@ class ATCEngine:
             st.phase = "started"
             st.last_clearance = clr
             world.add_clearance(unit_key, "GROUND", "startup", clr.model_dump())
-            return self._msg(station, clr, expect_readback=False)
+            msg = self._msg(station, clr, expect_readback=False)
+            return self._with_ground_facts(
+                msg,
+                template_key="startup",
+                slots={"callsign": cs, "facility": station.callsign},
+            )
 
         if intent.name == IntentName.REQUEST_PUSHBACK:
+            face = self._push_face(st.runway)
             clr = Clearance(
                 kind="pushback",
                 facility="GROUND",
                 callsign=cs,
-                text_items={"face": "south"},
+                text_items={"face": face},
             )
             st.phase = "push"
             st.last_clearance = clr
@@ -284,18 +415,19 @@ class ATCEngine:
         if intent.name == IntentName.REQUEST_TAXI_PARKING or (
             intent.name == IntentName.REQUEST_TAXI and st.phase in {"landed", "taxi_in"}
         ):
+            park_route = list(self.taxi_routes.get("to_parking") or st.parking_route)
+            st.parking_route = park_route
             clr = Clearance(
                 kind="taxi_parking",
                 facility="GROUND",
                 callsign=cs,
-                route=list(st.parking_route),
+                route=park_route,
                 text_items={"parking": "parking"},
             )
             st.phase = "taxi_in"
             st.last_clearance = clr
             world.add_clearance(unit_key, "GROUND", "taxi_parking", clr.model_dump())
-            msg = self._msg(station, clr)
-            return msg
+            return self._msg(station, clr)
 
         if intent.name in {IntentName.REQUEST_TAXI, IntentName.READY} and st.phase in {
             "apron",
@@ -303,21 +435,53 @@ class ATCEngine:
             "push",
             "taxi",
         }:
+            route = self._route_for_runway(st.runway)
+            st.taxi_route = list(route)
+            nxt = self._next_handoff("GROUND")
+            twr = nxt.callsign if nxt else self.tower_name
+            freq = nxt.frequency_mhz if nxt else self.tower_freq
             clr = Clearance(
                 kind="taxi",
                 facility="GROUND",
                 callsign=cs,
                 runway=st.runway,
-                route=list(st.taxi_route),
+                route=list(route),
                 hold_short=True,
+                frequency_mhz=freq,
+                text_items={
+                    "next": twr,
+                    "tower": twr,
+                    "tower_freq": f"{freq:.3f}" if freq else "",
+                },
             )
             st.phase = "holding"
             st.last_clearance = clr
             world.add_clearance(unit_key, "GROUND", "taxi", clr.model_dump())
             msg = self._msg(station, clr)
-            twr = "tower"
-            msg.text += f" Contact {twr} when ready."
-            return msg
+            handoff_seq.append_contact(
+                msg,
+                nxt,
+                when_ready=True,
+                style=self.style,
+                world=world,
+                from_facility="GROUND",
+            )
+            if nxt is None:
+                msg.text += f" Contact {twr} when ready."
+            route_txt = ", ".join(route)
+            return self._with_ground_facts(
+                msg,
+                template_key="taxi",
+                slots={
+                    "callsign": cs,
+                    "facility": station.callsign,
+                    "route": route_txt,
+                    "runway": st.runway,
+                    "tower": twr,
+                    "tower_freq": f"{freq:.3f}" if freq else "",
+                },
+                must_include=[st.runway, *route],
+            )
 
         if intent.name == IntentName.RUNWAY_VACATED:
             st.phase = "landed"
@@ -386,11 +550,12 @@ class ATCEngine:
                 return self._msg(station, clr)
 
             wind_txt = f" Wind {self.wind}." if self.wind else ""
-            # Prefer AWACS/mission controller handoff for tactical sorties; fall back to Departure
-            next_name = self.awacs_name or self.dep_name
-            next_freq = self.awacs_freq if self.awacs_name else self.dep_freq
-            if next_name is None and self.dep_name:
-                next_name, next_freq = self.dep_name, self.dep_freq
+            # Airport kind: military → AWACS; civilian → Departure (then Center on IFR ladder).
+            lane = handoff_seq.lane_from_airport_kind(self.kind)
+            handoff_seq.set_control_lane(world, lane)
+            nxt = self._next_handoff("TOWER", context="takeoff", lane=lane)
+            next_name = nxt.callsign if nxt else None
+            next_freq = nxt.frequency_mhz if nxt else None
 
             clr = Clearance(
                 kind="takeoff",
@@ -404,17 +569,20 @@ class ATCEngine:
             st.last_clearance = clr
             world.add_clearance(unit_key, "TOWER", "takeoff", clr.model_dump())
 
-            if next_name and next_freq:
+            if next_name and next_freq and nxt is not None:
+                verb = "Switch" if self.style == "military" else "Contact"
                 fallback = (
                     f"{cs}, {station.callsign}, runway {st.runway}, cleared for takeoff."
-                    f"{wind_txt} Contact {next_name} {float(next_freq):.3f}."
+                    f"{wind_txt} {verb} {next_name} {float(next_freq):.3f}."
                 )
+                template_key = "takeoff_handoff_awacs"
+                handoff_seq.arm_pending(world, nxt, from_facility="TOWER")
                 facts = RadioFacts(
                     facility=station.callsign,
                     callsign=cs,
-                    intent="takeoff_handoff_awacs",
+                    intent=template_key,
                     style="mil_nato" if self.style == "military" else "civ",
-                    template_key="takeoff_handoff_awacs",
+                    template_key=template_key,
                     fallback_text=fallback,
                     slots={
                         "template_facility": "TOWER",
@@ -443,16 +611,29 @@ class ATCEngine:
             st.last_clearance = clr
             world.add_clearance(unit_key, "TOWER", "landing", clr.model_dump())
             msg = self._msg(station, clr)
-            msg.text += " Vacate when able, contact ground."
+            msg.text = (msg.text or "").rstrip()
+            if not msg.text.endswith("."):
+                msg.text += "."
+            msg.text += " Vacate when able."
+            nxt = self._next_handoff("TOWER", context="landing")
+            handoff_seq.append_contact(
+                msg, nxt, style=self.style, world=world, from_facility="TOWER"
+            )
+            if nxt is None:
+                msg.text += " Contact ground."
             return msg
 
         if intent.name == IntentName.RUNWAY_VACATED:
             st.phase = "landed"
-            return RadioMessage(
-                facility=station.callsign,
-                callsign=cs,
-                text=f"{cs}, {station.callsign}, roger, contact ground.",
+            nxt = self._next_handoff("TOWER", context="vacated")
+            text = f"{cs}, {station.callsign}, roger."
+            msg = RadioMessage(facility=station.callsign, callsign=cs, text=text)
+            handoff_seq.append_contact(
+                msg, nxt, style=self.style, world=world, from_facility="TOWER"
             )
+            if nxt is None:
+                msg.text += " Contact ground."
+            return msg
 
         if intent.name == IntentName.READBACK:
             return self._check_readback(intent, cs, st, station)

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1536" width="1024" height="1536">
+<rect width="100%" height="100%" fill="#0b0f0c"/>
+<text x="48" y="48" fill="#e8e8e8" font-family="Consolas,monospace" font-size="28" font-weight="700">XRMF  Mozdok</text>
+<text x="48" y="78" fill="#8fbf8f" font-family="Consolas,monospace" font-size="16">ACTIVE RWY 08  ·  TAXI VIA Alpha, Bravo</text>
+<line x1="183.7" y1="418.5" x2="840.3" y2="418.5" stroke="#c8c8c8" stroke-width="18" stroke-linecap="square"/>
+<line x1="183.7" y1="418.5" x2="840.3" y2="418.5" stroke="#3a3a3a" stroke-width="2" stroke-dasharray="12 10"/>
+<rect x="457.0" y="852.5" width="110" height="70" rx="6" fill="#1a2a1a" stroke="#4a6a4a" stroke-width="2"/>
+<text x="512.0" y="892.5" fill="#9fbf9f" text-anchor="middle" font-family="Consolas,monospace" font-size="14">APRON</text>
+<line x1="512.0" y1="887.5" x2="512.0" y2="631.6" stroke="#6a9a6a" stroke-width="10" stroke-linecap="round"/>
+<circle cx="512.0" cy="759.6" r="12" fill="#0b0f0c" stroke="#8fbf8f" stroke-width="1.5"/>
+<text x="512.0" y="763.6" fill="#cfe8cf" text-anchor="middle" font-family="Consolas,monospace" font-size="12" font-weight="700">A</text>
+<line x1="512.0" y1="631.6" x2="321.9" y2="525.0" stroke="#6a9a6a" stroke-width="10" stroke-linecap="round"/>
+<circle cx="417.0" cy="578.3" r="12" fill="#0b0f0c" stroke="#8fbf8f" stroke-width="1.5"/>
+<text x="417.0" y="582.3" fill="#cfe8cf" text-anchor="middle" font-family="Consolas,monospace" font-size="12" font-weight="700">B</text>
+<line x1="512.0" y1="631.6" x2="702.1" y2="525.0" stroke="#6a9a6a" stroke-width="10" stroke-linecap="round"/>
+<circle cx="607.0" cy="578.3" r="12" fill="#0b0f0c" stroke="#8fbf8f" stroke-width="1.5"/>
+<text x="607.0" y="582.3" fill="#cfe8cf" text-anchor="middle" font-family="Consolas,monospace" font-size="12" font-weight="700">B</text>
+<line x1="321.9" y1="525.0" x2="183.7" y2="418.5" stroke="#6a9a6a" stroke-width="10" stroke-linecap="round"/>
+<circle cx="252.8" cy="471.8" r="12" fill="#0b0f0c" stroke="#8fbf8f" stroke-width="1.5"/>
+<text x="252.8" y="475.8" fill="#cfe8cf" text-anchor="middle" font-family="Consolas,monospace" font-size="12" font-weight="700">B</text>
+<line x1="702.1" y1="525.0" x2="840.3" y2="418.5" stroke="#6a9a6a" stroke-width="10" stroke-linecap="round"/>
+<circle cx="771.2" cy="471.8" r="12" fill="#0b0f0c" stroke="#8fbf8f" stroke-width="1.5"/>
+<text x="771.2" y="475.8" fill="#cfe8cf" text-anchor="middle" font-family="Consolas,monospace" font-size="12" font-weight="700">B</text>
+<rect x="299.9" y="472.4" width="44" height="20" fill="#5a2020" stroke="#ff6a6a" stroke-width="1.5"/>
+<text x="321.9" y="487.4" fill="#ffc8c8" text-anchor="middle" font-family="Consolas,monospace" font-size="11">HS 08</text>
+<rect x="680.1" y="472.4" width="44" height="20" fill="#5a2020" stroke="#ff6a6a" stroke-width="1.5"/>
+<text x="702.1" y="487.4" fill="#ffc8c8" text-anchor="middle" font-family="Consolas,monospace" font-size="11">HS 26</text>
+<g transform="translate(940,140)"><polygon points="0,-28 10,10 -10,10" fill="#ddd"/><text x="0" y="28" fill="#aaa" text-anchor="middle" font-family="Consolas,monospace" font-size="14">N</text></g>
+<rect x="40" y="1198" width="944" height="280" fill="#111611" stroke="#2a3a2a"/>
+<text x="60" y="1234" fill="#ddd" font-family="Consolas,monospace" font-size="18" font-weight="700">VFR DEPARTURE TAXI</text>
+<text x="60" y="1268" fill="#8fbf8f" font-family="Consolas,monospace" font-size="16">Via Alpha, Bravo, hold short runway 08</text>
+<text x="60" y="1308" fill="#888" font-family="Consolas,monospace" font-size="14">Taxiways: Alpha, Bravo</text>
+<text x="60" y="1348" fill="#666" font-family="Consolas,monospace" font-size="13">DCS-ATC · derived layout · for DCS World use only</text>
+<text x="60" y="1383" fill="#555" font-family="Consolas,monospace" font-size="12">ATC speaks in-game sign names where painted; derived elsewhere.</text>
+</svg>

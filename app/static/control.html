@@ -27,6 +27,7 @@
     }
     * { box-sizing: border-box; }
     html, body { height: 100%; }
+    html { background: #fff; }
     body {
       margin: 0;
       background: var(--bg);
@@ -34,8 +35,11 @@
       font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
       font-size: 13px;
       display: grid;
-      grid-template-rows: auto auto 1fr;
+      grid-template-rows: auto auto minmax(0, 1fr);
       min-height: 100vh;
+      height: 100vh;
+      /* Thin white outline on the black high-contrast chrome */
+      box-shadow: inset 0 0 0 1px #fff;
     }
     header {
       display: grid;
@@ -79,12 +83,31 @@
 
     .ptt-bar {
       display: grid;
-      grid-template-columns: auto 1fr;
-      gap: 0.85rem;
+      grid-template-columns: auto minmax(280px, 420px) 1fr;
+      gap: 0.75rem;
       align-items: center;
-      padding: 0.55rem 0.85rem;
+      padding: 0.45rem 0.85rem;
       border-bottom: 1px solid #1a1a1a;
       background: #050505;
+    }
+    .ptt-bar .com-pair { margin: 0; }
+    .ptt-bar .com-btn .com-freq { font-size: 16px; }
+    .ptt-bar .radio-live {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      min-width: 0;
+    }
+    .ptt-bar #radioSource {
+      margin: 0;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #666;
+    }
+    @media (max-width: 900px) {
+      .ptt-bar { grid-template-columns: auto 1fr; }
+      .ptt-bar .radio-live { grid-column: 1 / -1; }
     }
     .ptt-binds {
       display: flex;
@@ -225,6 +248,47 @@
       grid-template-rows: auto 1fr;
       overflow: hidden;
     }
+    #panel-charts.active {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      overflow: hidden;
+      background: #000;
+    }
+    .charts-toolbar {
+      display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center;
+      padding: 0.45rem 0.75rem; border-bottom: 1px solid #1a1a1a;
+      font-family: "IBM Plex Mono", monospace; font-size: 10px;
+      color: #777; letter-spacing: 0.06em; text-transform: uppercase;
+    }
+    .charts-toolbar select {
+      width: auto; min-width: 220px; margin: 0; background: #0a0a0a; border-color: #333;
+      color: #ddd; font-size: 11px; text-transform: none; letter-spacing: 0;
+    }
+    .charts-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 280px;
+      min-height: 0; height: 100%;
+    }
+    @media (max-width: 900px) {
+      .charts-body { grid-template-columns: 1fr; grid-template-rows: minmax(320px, 1fr) auto; }
+    }
+    #chartSvgHost {
+      overflow: auto; background: #050805; display: flex; align-items: flex-start; justify-content: center;
+      padding: 0.75rem;
+    }
+    #chartSvgHost svg { max-width: 100%; height: auto; background: #0b0f0c; }
+    .chart-side {
+      border-left: 1px solid #1a1a1a; padding: 0.75rem; overflow: auto;
+      font-family: "IBM Plex Mono", monospace; font-size: 11px; color: #aaa;
+    }
+    .chart-side h3 {
+      margin: 0 0 0.5rem; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #bbb;
+    }
+    .chart-side .route {
+      color: #8fbf8f; margin: 0.4rem 0 0.8rem; line-height: 1.45;
+    }
+    .chart-side .freq-row { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.2rem 0; color: #888; }
+    .chart-side .freq-row b { color: #ddd; font-weight: 500; }
     .map-body {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 300px;
@@ -232,7 +296,7 @@
       height: 100%;
     }
     @media (max-width: 900px) {
-      .map-body { grid-template-columns: 1fr; grid-template-rows: minmax(320px, 1fr) 240px; }
+      .map-body { grid-template-columns: 1fr; grid-template-rows: minmax(320px, 1fr) 220px; }
     }
     .map-freq-panel {
       border-left: 1px solid #1a1a1a;
@@ -242,6 +306,41 @@
       min-height: 0;
       overflow: hidden;
     }
+    .map-freq-panel.map-freq-focus {
+      border-left-color: #2a5a3a;
+      box-shadow: inset 2px 0 0 #7dffa0;
+    }
+    .jtac-wrap {
+      display: grid;
+      grid-template-columns: minmax(280px, 380px) 1fr;
+      gap: 0;
+      min-height: calc(100vh - 140px);
+    }
+    @media (max-width: 1000px) { .jtac-wrap { grid-template-columns: 1fr; } }
+    .jtac-placeholder {
+      border: 1px dashed #333;
+      background: #070707;
+      padding: 0.85rem;
+      color: #777;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      min-height: 140px;
+    }
+    .jtac-placeholder strong { color: #bbb; letter-spacing: 0.08em; text-transform: uppercase; font-size: 10px; }
+    .module-card {
+      border: 1px solid #2a3a2a;
+      background: #0a120e;
+      padding: 0.55rem 0.65rem;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      color: #cfe8d6;
+      line-height: 1.4;
+    }
+    .module-card .muted { color: #6a8a72; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
+    .module-card .bad { color: var(--warn); }
+    .path-row { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem; align-items: center; }
+    .path-row input { margin: 0; }
     .map-freq-h {
       font-family: "IBM Plex Mono", monospace;
       font-size: 10px;
@@ -250,14 +349,38 @@
       color: #bbb;
       padding: 0.45rem 0.65rem;
       border-bottom: 1px solid #1a1a1a;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
     }
-    .map-freq-h span { color: #666; margin-left: 0.4rem; }
+    .map-freq-h span { color: #666; margin-left: 0.4rem; font-weight: 400; }
+    .map-freq-h button {
+      width: auto;
+      margin: 0;
+      padding: 0.15rem 0.4rem;
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: #0a0a0a;
+      border-color: #333;
+      color: #888;
+    }
     #mapFreqList {
       overflow: auto;
       flex: 1;
       padding: 0.35rem 0;
       font-family: "IBM Plex Mono", monospace;
       font-size: 11px;
+    }
+    .map-freq-hint {
+      padding: 0.55rem 0.65rem;
+      color: #666;
+      line-height: 1.45;
+      font-size: 11px;
+    }
+    .airport-selected {
+      filter: drop-shadow(0 0 4px rgba(125, 255, 160, 0.55));
     }
     .map-freq-group {
       padding: 0.35rem 0.65rem 0.2rem;
@@ -440,12 +563,76 @@
       width: auto; margin: 0; padding: 0.28rem 0.5rem; font-size: 10px;
       background: #0a0a0a; border-color: #333;
     }
-    .legend span { margin-right: 0.7rem; }
+    .legend {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 0.55rem 0.75rem;
+      align-items: center;
+    }
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.28rem;
+      color: #aaa;
+    }
+    .legend .nato-ico {
+      width: 14px;
+      height: 14px;
+      display: inline-block;
+      flex: 0 0 auto;
+    }
     .legend .own { color: var(--ok); }
     .legend .hostile { color: var(--bad); }
     .legend .friendly { color: var(--blue); }
     .legend .airfield { color: #ccc; }
     .legend .tgt { color: var(--warn); }
+    .legend .navaid { color: #999; }
+    .nato-marker {
+      width: 22px;
+      height: 22px;
+      display: block;
+      filter: drop-shadow(0 0 1px #000);
+      pointer-events: auto;
+    }
+    .nato-marker.selected {
+      filter: drop-shadow(0 0 3px rgba(125, 255, 160, 0.85));
+    }
+    .nato-hit {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .nato-hit .nato-marker { width: 22px; height: 22px; }
+    .map-popup .leaflet-popup-content-wrapper,
+    .map-popup .leaflet-popup-tip {
+      background: #0a0a0a;
+      color: #ddd;
+      border: 1px solid #333;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .map-popup .leaflet-popup-content {
+      margin: 0.55rem 0.65rem;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      min-width: 160px;
+    }
+    .map-popup-title {
+      color: #fff;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 0.35rem;
+    }
+    .map-popup-row {
+      display: grid;
+      grid-template-columns: 58px 1fr;
+      gap: 0.35rem;
+      color: #aaa;
+    }
+    .map-popup-row b { color: #ddd; font-weight: 500; }
     #leafletMap {
       width: 100%;
       height: 100%;
@@ -497,6 +684,8 @@
   <div class="tabs">
     <button class="tab active" data-tab="control" type="button">Control</button>
     <button class="tab" data-tab="map" type="button">Map</button>
+    <button class="tab" data-tab="charts" type="button">Charts</button>
+    <button class="tab" data-tab="jtac" type="button">JTAC</button>
     <button class="tab" data-tab="settings" type="button">Settings</button>
   </div>
   <div class="status-strip" id="statusPill"><b>BOOT</b></div>
@@ -504,7 +693,22 @@
 
 <section class="ptt-bar">
   <button class="ptt-btn" id="ptt" type="button">Hold PTT</button>
-  <div class="ptt-meta" id="pttMeta">VOICE IDLE\nHold PTT or a COM bind (Settings) to transmit.</div>
+  <div class="com-pair" title="Active COM radios — visible on every tab">
+    <button type="button" id="com1Btn" class="com-btn active-com" title="Select COM1 for TX">
+      <span class="com-tag">COM 1</span>
+      <span class="com-role" id="com1Role">TX</span>
+      <span class="com-freq" id="radio1Disp">—</span>
+    </button>
+    <button type="button" id="com2Btn" class="com-btn" title="Select COM2 for TX">
+      <span class="com-tag">COM 2</span>
+      <span class="com-role" id="com2Role">STBY</span>
+      <span class="com-freq" id="radio2Disp">—</span>
+    </button>
+  </div>
+  <div class="radio-live">
+    <div id="radioSource">Waiting for jet radios</div>
+    <div class="ptt-meta" id="pttMeta">VOICE IDLE · Hold PTT or a COM bind (Settings)</div>
+  </div>
 </section>
 
 <section class="panel active" id="panel-control">
@@ -513,68 +717,36 @@
     <div class="sec">
       <div class="sec-h">Ownship / Session</div>
       <div class="sec-b">
-        <div class="jets" id="jets"></div>
+        <div class="module-card" id="moduleCard">
+          <div class="muted">Detected module</div>
+          <div id="moduleName">Waiting for jet…</div>
+          <div class="muted" id="moduleMeta" style="margin-top:0.25rem">Telemetry feeds aircraft type</div>
+        </div>
         <label>Callsign</label><input id="callsign" value="Colt 11" />
-        <label>DCS profile</label><input id="profile" value="DCS" />
-        <label class="chk"><input id="kneeboard" type="checkbox" checked /> Kneeboard live</label>
-        <button class="pri" id="applyCfg">Commit</button>
+        <button class="pri" id="applyCfg">Commit callsign</button>
         <button type="button" class="danger" id="resetSortie" style="margin-top:0.55rem;width:100%">
           Reset sortie history
         </button>
         <p style="margin:0.4rem 0 0;color:#666;font-size:10px;font-family:IBM Plex Mono,monospace;line-height:1.4">
-          Clears ATC / AWACS / JTAC phases after respawn or to retry. Keeps jet, radios, and telemetry.
+          Module comes from the jet. Voice / telemetry / paths live under Settings. JTAC tooling is on the JTAC tab.
         </p>
       </div>
     </div>
     <div class="sec">
-      <div class="sec-h">Voice stack</div>
+      <div class="sec-h">ATIS / tune</div>
       <div class="sec-b">
-        <div id="voiceBox">Loading…</div>
-        <label class="chk"><input id="asr" type="checkbox" /> Arm local ASR (Whisper)</label>
-        <label class="chk"><input id="tts" type="checkbox" /> Arm local TTS (Pocket)</label>
-        <p style="margin:0.45rem 0 0;color:#666;font-size:11px;font-family:IBM Plex Mono,monospace;line-height:1.4">
-          PTT auto-arms ASR/TTS on first press. Text TX still available below.
-        </p>
-      </div>
-    </div>
-    <div class="sec">
-      <div class="sec-h">Telemetry</div>
-      <div class="sec-b">
-        <div class="row2">
-          <button id="telStart">Listen :19090</button>
-          <button class="danger" id="telStop">Stop</button>
-        </div>
-        <button id="telReplay">Replay sample</button>
-        <div id="telStatus" style="margin-top:0.45rem;color:#888"></div>
-        <div style="margin-top:0.75rem;padding-top:0.65rem;border-top:1px solid #222">
-          <div id="bridgeStatus" style="color:#666;font-size:10px;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem">Bridge —</div>
-          <button type="button" id="installBridge" style="width:100%;opacity:0.85">Force reinstall Export bridge</button>
-        </div>
+        <div id="atisStrip" hidden style="margin:0 0 0.55rem;padding:0.4rem 0.55rem;border:1px solid #2a3a2a;background:#0c140c;color:#8fbf8f;font-size:11px;letter-spacing:0.05em;text-transform:uppercase"></div>
+        <label>Station list (reference)</label>
+        <select id="freq"></select>
+        <div id="stationLabel" style="margin-top:0.3rem;color:#888"></div>
       </div>
     </div>
   </section>
 
   <section class="col">
     <div class="sec">
-      <div class="sec-h">Radio</div>
+      <div class="sec-h">Transmit</div>
       <div class="sec-b">
-        <div class="com-pair">
-          <button type="button" id="com1Btn" class="com-btn active-com" title="Select COM1 for TX">
-            <span class="com-tag">COM 1</span>
-            <span class="com-role" id="com1Role">TX</span>
-            <span class="com-freq" id="radio1Disp">—</span>
-          </button>
-          <button type="button" id="com2Btn" class="com-btn" title="Select COM2 for TX">
-            <span class="com-tag">COM 2</span>
-            <span class="com-role" id="com2Role">STBY</span>
-            <span class="com-freq" id="radio2Disp">—</span>
-          </button>
-        </div>
-        <div id="radioSource" style="margin:0.15rem 0 0.45rem;color:#666;font-size:10px;letter-spacing:0.06em;text-transform:uppercase">Waiting for jet radios</div>
-        <div id="atisStrip" hidden style="margin:0.35rem 0 0.55rem;padding:0.4rem 0.55rem;border:1px solid #2a3a2a;background:#0c140c;color:#8fbf8f;font-size:11px;letter-spacing:0.05em;text-transform:uppercase"></div>
-        <label>Station list (reference)</label>
-        <select id="freq"></select>
-        <div id="stationLabel" style="margin-top:0.3rem;color:#888"></div>
         <label>Transmit (text) · active COM</label>
         <textarea id="tx" placeholder="Pointer, Colt 11, IP inbound"></textarea>
         <div class="quick" id="quick"></div>
@@ -587,6 +759,9 @@
       <div class="sec-h">Net log</div>
       <div class="sec-b"><div id="log">—</div></div>
     </div>
+  </section>
+
+  <section class="col">
     <div class="sec">
       <div class="sec-h">Diagnostics</div>
       <div class="sec-b">
@@ -599,40 +774,67 @@
       </div>
     </div>
   </section>
-
-  <section class="col">
-    <div class="sec">
-      <div class="sec-h">JTAC / DTC</div>
-      <div class="sec-b">
-        <label>Package</label><select id="pkg"></select>
-        <div id="pkgNotes" style="margin-top:0.3rem;color:#888"></div>
-        <label>Target</label><input id="tgtName" />
-        <div class="row2">
-          <div><label>Lat</label><input id="lat" type="number" step="0.0001" /></div>
-          <div><label>Lon</label><input id="lon" type="number" step="0.0001" /></div>
-        </div>
-        <label>Elev ft</label><input id="elev" type="number" />
-        <label class="chk"><input id="hold" type="checkbox" checked /> Include HA</label>
-        <label class="chk"><input id="bull" type="checkbox" /> Include bullseye</label>
-        <button id="gen">Generate</button>
-        <button class="pri" id="exp">Export</button>
-        <pre id="nine" style="margin:0.5rem 0 0;color:#888"></pre>
-        <table>
-          <thead><tr><th>#</th><th>Name</th><th>Role</th><th>Lat</th><th>Lon</th></tr></thead>
-          <tbody id="rows"></tbody>
-        </table>
-        <div id="exportStatus" style="margin-top:0.45rem;color:#888"></div>
-      </div>
-    </div>
-    <div class="sec">
-      <div class="sec-h">Kneeboard / cockpit</div>
-      <div class="sec-b">
-        <div id="kbInfo" style="color:#888"></div>
-        <ol id="cockpit"></ol>
-      </div>
-    </div>
-  </section>
 </main>
+</section>
+
+<section class="panel" id="panel-jtac">
+  <div class="jtac-wrap">
+    <div class="col" style="border-right:1px solid var(--line)">
+      <div class="sec">
+        <div class="sec-h">Package / target</div>
+        <div class="sec-b">
+          <div class="module-card" id="jtacDtcCard" style="margin-bottom:0.65rem">
+            <div class="muted">DTC / export</div>
+            <div id="jtacDtcStatus">Detect module for DTC availability</div>
+          </div>
+          <label>Package</label><select id="pkg"></select>
+          <div id="pkgNotes" style="margin-top:0.3rem;color:#888"></div>
+          <label>Target</label><input id="tgtName" />
+          <div class="row2">
+            <div><label>Lat</label><input id="lat" type="number" step="0.0001" /></div>
+            <div><label>Lon</label><input id="lon" type="number" step="0.0001" /></div>
+          </div>
+          <label>Elev ft</label><input id="elev" type="number" />
+          <label class="chk"><input id="hold" type="checkbox" checked /> Include HA</label>
+          <label class="chk"><input id="bull" type="checkbox" /> Include bullseye</label>
+          <button id="gen">Generate</button>
+          <button class="pri" id="exp">Export</button>
+          <pre id="nine" style="margin:0.5rem 0 0;color:#888"></pre>
+          <table>
+            <thead><tr><th>#</th><th>Name</th><th>Role</th><th>Lat</th><th>Lon</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <div id="exportStatus" style="margin-top:0.45rem;color:#888"></div>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="sec">
+        <div class="sec-h">Active targets</div>
+        <div class="sec-b">
+          <div class="jtac-placeholder" id="jtacActiveTargets">
+            <strong>Coming online</strong><br>
+            Live JTAC targets from observers / 9-lines will list here — mark, status, laser, and who owns the talk-on.
+          </div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-h">Tasking</div>
+        <div class="sec-b">
+          <div class="jtac-placeholder" id="jtacTasking">
+            <strong>Workspace</strong><br>
+            Check-in state, type of control, game plan, and push-to-talk history for the active CAS stack will land in this panel.
+          </div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-h">Cockpit loadout notes</div>
+        <div class="sec-b">
+          <ol id="cockpit"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
 </section>
 
 <section class="panel" id="panel-settings">
@@ -661,9 +863,52 @@
       </div>
     </div>
     <div class="sec">
-      <div class="sec-h">More settings</div>
+      <div class="sec-h">Voice stack</div>
       <div class="sec-b">
-        <p class="settings-note">Voice, discipline, and bridge options will land here.</p>
+        <div id="voiceBox">Loading…</div>
+        <label class="chk"><input id="asr" type="checkbox" /> Arm local ASR (Whisper)</label>
+        <label class="chk"><input id="tts" type="checkbox" /> Arm local TTS (Pocket)</label>
+        <p class="settings-note">PTT auto-arms ASR/TTS on first press. Text TX still available on Control.</p>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="sec-h">Telemetry / bridge</div>
+      <div class="sec-b">
+        <div class="row2">
+          <button id="telStart">Listen :19090</button>
+          <button class="danger" id="telStop">Stop</button>
+        </div>
+        <button id="telReplay">Replay sample</button>
+        <div id="telStatus" style="margin-top:0.45rem;color:#888"></div>
+        <div style="margin-top:0.75rem;padding-top:0.65rem;border-top:1px solid #222">
+          <div id="bridgeStatus" style="color:#666;font-size:10px;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem">Bridge —</div>
+          <button type="button" id="installBridge" style="width:100%;opacity:0.85">Force reinstall Export bridge</button>
+        </div>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="sec-h">Paths</div>
+      <div class="sec-b">
+        <label>DCS profile folder name</label>
+        <input id="profile" value="DCS" />
+        <label>Native DTC export folder</label>
+        <div class="path-row">
+          <input id="dtcDir" type="text" spellcheck="false" placeholder="C:\Users\...\Saved Games\DCS\DTC" />
+          <button type="button" id="dtcDirBrowse" title="Browse for folder">Browse</button>
+        </div>
+        <input id="dtcDirPicker" type="file" webkitdirectory directory multiple hidden />
+        <p class="settings-note">Used for Hornet / Viper native .dtc cartridges. Leave blank to use the profile default.</p>
+        <label class="chk"><input id="kneeboard" type="checkbox" checked /> Kneeboard live</label>
+        <label>Kneeboard publish paths</label>
+        <div id="kbInfo" style="color:#888;font-family:IBM Plex Mono,monospace;font-size:11px;white-space:pre-wrap"></div>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="sec-h">Module override</div>
+      <div class="sec-b">
+        <p class="settings-note">Auto-detects from the jet when telemetry is live. Manual pick only if detection misses.</p>
+        <div class="jets" id="jets"></div>
+        <button class="pri" id="applyModule" style="margin-top:0.55rem">Apply module override</button>
       </div>
     </div>
   </div>
@@ -675,13 +920,7 @@
     <span id="mapTitle">—</span>
     <span class="live-pill idle" id="livePill">IDLE</span>
     <div class="spacer"></div>
-    <span class="legend">
-      <span class="own">◆ OWNSHIP</span>
-      <span class="hostile">▲ HOSTILE</span>
-      <span class="friendly">● FRIENDLY</span>
-      <span class="airfield">■ AIRFIELD</span>
-      <span class="tgt">⊕ TGT / IP</span>
-    </span>
+    <span class="legend" id="mapLegend"></span>
     <label class="chk" style="margin:0;text-transform:none;letter-spacing:0;color:#888">
       <input id="showPackage" type="checkbox" /> Package plan
     </label>
@@ -694,12 +933,38 @@
   </div>
   <div class="map-body">
     <div id="leafletMap"></div>
-    <aside class="map-freq-panel" aria-label="Active frequencies">
-      <div class="map-freq-h">Frequencies <span id="mapFreqCount">—</span></div>
-      <div id="mapFreqList">—</div>
+  </div>
+</section>
+
+<section class="panel" id="panel-charts">
+  <div class="charts-toolbar">
+    <strong>Taxi charts</strong>
+    <select id="chartAirport"></select>
+    <span id="chartSource">—</span>
+    <div class="spacer"></div>
+    <span id="chartHint">In-game sign names · also published to DCS kneeboard</span>
+  </div>
+  <div class="charts-body">
+    <div id="chartSvgHost">—</div>
+    <aside class="chart-side">
+      <h3>Active route</h3>
+      <div class="route" id="chartRoute">—</div>
+      <h3>Kneeboard</h3>
+      <div id="chartKneeboard" style="color:#666;word-break:break-all">—</div>
     </aside>
   </div>
 </section>
+
+</div><!-- /.app-main -->
+
+<aside class="freq-rail map-freq-panel" aria-label="Airport frequencies">
+  <div class="map-freq-h">
+    <div>Frequencies <span id="mapFreqCount">click airport</span></div>
+    <button type="button" id="mapFreqClear" hidden>Clear</button>
+  </div>
+  <div id="mapFreqList"><div class="map-freq-hint">Open Map and click an airport, or pick a chart field — freqs stay here on every tab.</div></div>
+</aside>
+</div><!-- /.app-shell -->
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -708,6 +973,7 @@
 let aircraft=[], packages=[], stations=[], selectedJet=null, state=null;
 let mapData=null, followOwnship=false, leafletMap=null, overlayGroup=null, mapReady=false;
 let mapStream=null, basemapLayer=null, didAutoFitLive=false;
+let selectedMapAirport=null; // { icao, name }
 const QUICK = {
   'GROUND': ['Batumi Ground, Colt 11, request taxi'],
   'TOWER': ['Batumi Tower, Colt 11, ready for departure'],
@@ -736,6 +1002,9 @@ function setTab(name){
   } else {
     stopMapStream();
   }
+  if(name==='charts'){
+    loadChartsIndex().then(()=>selectChart(document.getElementById('chartAirport').value || 'UGSB'));
+  }
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setTab(t.dataset.tab));
 
@@ -745,10 +1014,41 @@ async function boot(){
   ]);
   aircraft=a.aircraft; packages=p.packages; stations=s.stations; state=st;
   mapData=mp;
+  renderMapLegend();
   renderJets(); renderPackages(); renderStations(); renderMapFrequencies(); applyState(st);
   const jet = aircraft.find(x=>x.id===st.aircraft.id) || aircraft[0];
   if(jet) selectJet(jet.id, false);
   document.getElementById('mapTitle').textContent = (mp.map?.name || mp.theater || 'AO').toUpperCase();
+  loadChartsIndex().catch(()=>{});
+}
+
+let chartsIndex=[];
+async function loadChartsIndex(){
+  const data = await j('/api/charts');
+  chartsIndex = data.charts || [];
+  const sel = document.getElementById('chartAirport');
+  if (!sel) return;
+  sel.innerHTML = chartsIndex.map(c=>
+    `<option value="${c.icao}">${c.icao} · ${c.name} · ${c.sign_source||'derived'}</option>`
+  ).join('');
+  sel.onchange = ()=> selectChart(sel.value);
+}
+async function selectChart(icao){
+  if (!icao) return;
+  const sel = document.getElementById('chartAirport');
+  if (sel && sel.value !== icao) sel.value = icao;
+  const data = await j(`/api/charts/${encodeURIComponent(icao)}`);
+  document.getElementById('chartSource').textContent =
+    (data.sign_source === 'in_game') ? 'IN-GAME SIGNS' : 'DERIVED LAYOUT';
+  document.getElementById('chartSvgHost').innerHTML = data.svg || '—';
+  const route = (data.route_active || []).join(', ') || '—';
+  document.getElementById('chartRoute').textContent =
+    `RWY ${data.active_runway || '—'} via ${route}, hold short runway ${data.active_runway || '—'}`;
+  document.getElementById('chartKneeboard').textContent =
+    (data.kneeboard_paths||[]).slice(0,2).join('\n') || 'Kneeboard publish off / unavailable';
+  // Drive the global freq rail so freqs stay visible on every tab.
+  const name = data.name || (chartsIndex.find(c => c.icao === icao)?.name) || icao;
+  selectMapAirport(icao, name);
 }
 
 function renderJets(){
@@ -789,54 +1089,141 @@ function renderStations(){
   sel.onchange=()=>{ updateStation(); renderQuick(); };
   renderMapFrequencies();
 }
+function stationFacilityOrder(facility){
+  const order = {ATIS:0, CLEARANCE:1, GROUND:2, TOWER:3, APPROACH:4, DEPARTURE:5};
+  const o = order[String(facility||'').toUpperCase()];
+  return o == null ? 50 : o;
+}
+function stationsForAirport(icao, name){
+  const code = (icao || '').toUpperCase();
+  const nm = String(name || '').toLowerCase().trim();
+  const token = nm.split(/[\s_/.-]+/).filter(Boolean)[0] || '';
+  return (stations || []).filter(s => {
+    if (code && String(s.airport_icao || '').toUpperCase() === code) return true;
+    if (!token || token.length < 3) return false;
+    const cs = String(s.callsign || '').toLowerCase();
+    const facIcao = String(s.airport_icao || '').toLowerCase();
+    return cs.includes(token) || facIcao === token;
+  }).sort((a, b) => {
+    const fa = stationFacilityOrder(a.facility);
+    const fb = stationFacilityOrder(b.facility);
+    if (fa !== fb) return fa - fb;
+    return Number(a.frequency_mhz) - Number(b.frequency_mhz);
+  });
+}
+function airportsWithFrequencies(){
+  const icaos = new Set(
+    (stations || []).map(s => String(s.airport_icao || '').toUpperCase()).filter(Boolean)
+  );
+  return (mapData?.airports || []).filter(a => icaos.has(String(a.icao || '').toUpperCase()));
+}
+function nearestTheaterAirport(lat, lon, maxNm=12){
+  const list = mapData?.airports || [];
+  let best = null, bestNm = maxNm;
+  for (const a of list) {
+    const dLat = (Number(a.lat) - lat) * 60;
+    const dLon = (Number(a.lon) - lon) * 60 * Math.cos(lat * Math.PI / 180);
+    const nm = Math.hypot(dLat, dLon);
+    if (nm < bestNm) { bestNm = nm; best = a; }
+  }
+  return best;
+}
+function resolveAirportFromPoint(lat, lon, fallbackName){
+  const match = nearestTheaterAirport(lat, lon);
+  if (match) return { icao: match.icao, name: match.name };
+  // Name fallback against theater catalog
+  const nm = String(fallbackName || '').toLowerCase();
+  const hit = (mapData?.airports || []).find(a => {
+    const an = String(a.name || '').toLowerCase();
+    return an && nm && (an.includes(nm) || nm.includes(an) || an.split(' ')[0] === nm.split(' ')[0]);
+  });
+  if (hit) return { icao: hit.icao, name: hit.name };
+  return { icao: null, name: fallbackName || 'Airport' };
+}
+function selectMapAirport(icao, name, opts={}){
+  selectedMapAirport = { icao: icao || null, name: name || icao || 'Airport' };
+  renderMapFrequencies();
+  const panel = document.querySelector('.map-freq-panel');
+  if (panel) panel.classList.add('map-freq-focus');
+  if (opts.redraw && mapReady) {
+    // Deferred so Leaflet can finish opening the popup from this click.
+    setTimeout(()=>{ if (mapReady) drawMapOverlays(); }, 280);
+  }
+}
+function clearMapAirport(){
+  selectedMapAirport = null;
+  const panel = document.querySelector('.map-freq-panel');
+  if (panel) panel.classList.remove('map-freq-focus');
+  renderMapFrequencies();
+  if (mapReady) drawMapOverlays();
+}
 function renderMapFrequencies(){
   const box = document.getElementById('mapFreqList');
   const countEl = document.getElementById('mapFreqCount');
+  const clearBtn = document.getElementById('mapFreqClear');
   if (!box) return;
-  const list = (stations || []).slice().sort((a, b) => {
-    const aa = a.airport_icao || (a.agency === 'awacs' ? 'ZZAWACS' : a.agency === 'jtac' ? 'ZZJTAC' : 'ZZZ');
-    const bb = b.airport_icao || (b.agency === 'awacs' ? 'ZZAWACS' : b.agency === 'jtac' ? 'ZZJTAC' : 'ZZZ');
-    if (aa !== bb) return aa.localeCompare(bb);
-    const order = {ATIS:0, CLEARANCE:1, GROUND:2, TOWER:3, APPROACH:4, DEPARTURE:5};
-    const oa = order[String(a.facility||'').toUpperCase()];
-    const ob = order[String(b.facility||'').toUpperCase()];
-    if (oa != null || ob != null) return (oa ?? 50) - (ob ?? 50);
-    return Number(a.frequency_mhz) - Number(b.frequency_mhz);
-  });
-  if (countEl) countEl.textContent = `${list.length} active`;
-  if (!list.length) { box.textContent = 'No stations'; return; }
+  if (clearBtn) clearBtn.hidden = !selectedMapAirport;
 
-  const groups = [];
-  let cur = null;
-  for (const s of list) {
-    const key = s.airport_icao
-      || (s.agency === 'awacs' ? 'AWACS' : s.agency === 'jtac' ? 'JTAC' : 'NET');
-    if (!cur || cur.key !== key) {
-      cur = { key, rows: [] };
-      groups.push(cur);
-    }
-    cur.rows.push(s);
+  if (!selectedMapAirport) {
+    if (countEl) countEl.textContent = 'click airport';
+    box.innerHTML = `<div class="map-freq-hint">This rail stays on every tab. Open Map and click an airport, or pick a Charts field — then tune a freq into the active COM.</div>`;
+    return;
   }
+
+  const list = stationsForAirport(selectedMapAirport.icao, selectedMapAirport.name);
+  const label = selectedMapAirport.icao
+    ? `${selectedMapAirport.icao} · ${selectedMapAirport.name || ''}`.trim()
+    : (selectedMapAirport.name || 'Airport');
+  if (countEl) countEl.textContent = list.length ? `${list.length} freqs` : 'no freqs';
+  if (!list.length) {
+    box.innerHTML = `<div class="map-freq-hint">No theater freqs matched for <b style="color:#ccc">${label}</b>.</div>`;
+    return;
+  }
+
   const active = state ? Number(state.freq_mhz) : NaN;
-  box.innerHTML = groups.map(g => {
-    const label = g.key;
-    const rows = g.rows.map(s => {
-      const on = Number.isFinite(active) && Math.abs(Number(s.frequency_mhz) - active) < 0.001;
-      return `<button type="button" class="map-freq-row${on?' active':''}" data-mhz="${s.frequency_mhz}">
-        <span class="map-freq-mhz">${Number(s.frequency_mhz).toFixed(3)}</span>
-        <span class="map-freq-meta">${s.facility} · ${s.callsign}</span>
-      </button>`;
-    }).join('');
-    return `<div class="map-freq-group">${label}</div>${rows}`;
+  const head = `<div class="map-freq-group">${label}</div>`;
+  const rows = list.map(s => {
+    const on = Number.isFinite(active) && Math.abs(Number(s.frequency_mhz) - active) < 0.001;
+    return `<button type="button" class="map-freq-row${on?' active':''}" data-mhz="${s.frequency_mhz}">
+      <span class="map-freq-mhz">${Number(s.frequency_mhz).toFixed(3)}</span>
+      <span class="map-freq-meta">${s.facility} · ${s.callsign}</span>
+    </button>`;
   }).join('');
+  box.innerHTML = head + rows;
   box.querySelectorAll('.map-freq-row').forEach(btn => {
     btn.onclick = async () => {
       const f = Number(btn.dataset.mhz);
       if (!Number.isFinite(f)) return;
+      await unlockAtisAudio();
       const body = { active_radio: state?.active_radio || 1, freq_mhz: f };
+      armAtisImmediate(f);
       applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
     };
   });
+}
+function airportFreqPopupHtml(icao, name){
+  const list = stationsForAirport(icao, name);
+  const title = icao ? `${icao} · ${name || ''}`.trim() : (name || 'Airport');
+  if (!list.length) {
+    return `<div class="map-popup-title">${title}</div><div style="color:#888">No freqs on file</div>`;
+  }
+  const rows = list.map(s =>
+    `<div class="map-popup-row"><b>${Number(s.frequency_mhz).toFixed(3)}</b><span>${s.facility}</span></div>`
+  ).join('');
+  return `<div class="map-popup-title">${title}</div>${rows}`;
+}
+function bindAirportMarker(marker, icao, name){
+  marker.bindTooltip((icao ? icao + ' ' : '') + (name || ''), {
+    className: 'map-label map-label-airfield',
+    direction: 'right',
+    offset: [14, 0],
+  });
+  marker.bindPopup(airportFreqPopupHtml(icao, name), { className: 'map-popup', maxWidth: 240 });
+  marker.on('click', (ev) => {
+    if (ev?.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent);
+    selectMapAirport(icao, name, { redraw: true });
+  });
+  return marker;
 }
 function updateStation(){
   const f=activeTxFreq();
@@ -900,6 +1287,12 @@ async function setActiveRadio(n){
     body:JSON.stringify({active_radio:n})});
   applyState(st);
 }
+let atisImmediateOnce = false;
+let atisImmediateFreq = null;
+function armAtisImmediate(freq){
+  atisImmediateOnce = true;
+  atisImmediateFreq = Number.isFinite(Number(freq)) ? Number(freq) : null;
+}
 function applyState(st){
   state=st;
   document.getElementById('callsign').value=st.callsign;
@@ -918,7 +1311,19 @@ function applyState(st){
   if(best) document.getElementById('freq').value=best.value;
   updateStation(); renderQuick();
   updateAtisStrip(st);
-  syncAtisListen(st);
+  // Only consume the immediate flag once state shows the armed ATIS freq —
+  // a concurrent /api/state poll must not clear it while configure is in flight.
+  const armed = atisImmediateOnce && atisImmediateFreq != null;
+  const imm = !!(
+    armed &&
+    st.atis && st.atis.tuned &&
+    Math.abs(Number(st.atis.freq_mhz) - Number(atisImmediateFreq)) < 0.001
+  );
+  if (imm) {
+    atisImmediateOnce = false;
+    atisImmediateFreq = null;
+  }
+  syncAtisListen(st, {immediate: imm});
   renderMapFrequencies();
   document.getElementById('statusPill').innerHTML =
     `<b>AC</b> ${st.aircraft.name} <b>CS</b> ${st.callsign} <b>COM${st.active_radio||1}</b> ${fmtMhz(st.freq_mhz)} <b>TEL</b> ${st.telemetry_mode} <b>TRK</b> ${st.tracks}`;
@@ -996,8 +1401,113 @@ function theaterBounds(){
   if(!b) return L.latLngBounds([41.4, 41.3], [42.5, 42.7]);
   return L.latLngBounds([b.south, b.west], [b.north, b.east]);
 }
-function iconDiv(html){
-  return L.divIcon({ className: '', html, iconSize: [18,18], iconAnchor: [9,9] });
+function iconDiv(html, size=22){
+  const s = size;
+  return L.divIcon({ className: '', html, iconSize: [s,s], iconAnchor: [s/2, s/2] });
+}
+/* APP-6 identity frames: friend=rectangle, hostile=diamond, air=arched top */
+function natoSvg(kind, opts={}){
+  const selected = !!opts.selected;
+  const stroke = opts.stroke || '#fff';
+  const cls = `nato-marker${selected?' selected':''}`;
+  const sw = 1.4;
+  if (kind === 'friendly_air' || kind === 'ownship') {
+    const fill = kind === 'ownship' ? '#7dffa0' : '#6eb6ff';
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 13 V11 Q4 4.5 12 4.5 Q20 4.5 20 11 V13 H4 Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+      <path d="M4 13 H20 V17 H4 Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+    </svg>`;
+  }
+  if (kind === 'hostile_air') {
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3.5 L20.5 12 L12 20.5 L3.5 12 Z" fill="#ff5c5c" stroke="${stroke}" stroke-width="${sw}"/>
+      <path d="M7.5 9.2 Q12 5.5 16.5 9.2" fill="none" stroke="#111" stroke-width="1.1"/>
+    </svg>`;
+  }
+  if (kind === 'friendly_ground') {
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4.5" y="6.5" width="15" height="11" fill="#6eb6ff" stroke="${stroke}" stroke-width="${sw}"/>
+    </svg>`;
+  }
+  if (kind === 'hostile_ground' || kind === 'target') {
+    const fill = kind === 'target' ? '#ff5c5c' : '#ff5c5c';
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3.5 L20.5 12 L12 20.5 L3.5 12 Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+    </svg>`;
+  }
+  if (kind === 'neutral_ground') {
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="5.5" y="5.5" width="13" height="13" fill="#8fbf8f" stroke="${stroke}" stroke-width="${sw}"/>
+    </svg>`;
+  }
+  if (kind === 'airfield') {
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="5" y="7" width="14" height="10" fill="#111" stroke="${selected?'#7dffa0':'#e0e0e0'}" stroke-width="${sw}"/>
+      <path d="M7 12 H17 M12 8.5 V15.5" stroke="${selected?'#7dffa0':'#e0e0e0'}" stroke-width="1.6"/>
+    </svg>`;
+  }
+  if (kind === 'bullseye') {
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="8" fill="none" stroke="#ffd166" stroke-width="${sw}"/>
+      <circle cx="12" cy="12" r="4" fill="none" stroke="#ffd166" stroke-width="1.2"/>
+      <path d="M12 2.5 V6.5 M12 17.5 V21.5 M2.5 12 H6.5 M17.5 12 H21.5" stroke="#ffd166" stroke-width="1.4"/>
+    </svg>`;
+  }
+  if (kind === 'ip') {
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="7" fill="none" stroke="#ffd166" stroke-width="${sw}"/>
+      <circle cx="12" cy="12" r="2.2" fill="#ffd166"/>
+    </svg>`;
+  }
+  if (kind === 'navaid') {
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="3.2" fill="#777" stroke="#bbb" stroke-width="1.2"/>
+    </svg>`;
+  }
+  if (kind === 'observer') {
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4.5" y="6.5" width="15" height="11" fill="#7dffa0" stroke="${stroke}" stroke-width="${sw}"/>
+      <circle cx="12" cy="12" r="2" fill="#041208"/>
+    </svg>`;
+  }
+  // Unknown / default — yellow quatrefoil-ish clover
+  return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="7.2" r="4.2" fill="#ffd166" stroke="${stroke}" stroke-width="1"/>
+    <circle cx="12" cy="16.8" r="4.2" fill="#ffd166" stroke="${stroke}" stroke-width="1"/>
+    <circle cx="7.2" cy="12" r="4.2" fill="#ffd166" stroke="${stroke}" stroke-width="1"/>
+    <circle cx="16.8" cy="12" r="4.2" fill="#ffd166" stroke="${stroke}" stroke-width="1"/>
+  </svg>`;
+}
+function natoIcon(kind, opts={}){
+  const size = opts.size || 22;
+  const hit = opts.hit ? size + 6 : size;
+  const html = opts.hit
+    ? `<div class="nato-hit">${natoSvg(kind, opts)}</div>`
+    : natoSvg(kind, opts);
+  return iconDiv(html, hit);
+}
+function trackNatoKind(t){
+  const air = t.kind !== 'ground';
+  if (t.side === 'hostile') return air ? 'hostile_air' : 'hostile_ground';
+  if (t.side === 'friendly') return air ? 'friendly_air' : 'friendly_ground';
+  return air ? 'unknown' : 'neutral_ground';
+}
+function renderMapLegend(){
+  const el = document.getElementById('mapLegend');
+  if (!el) return;
+  const items = [
+    ['ownship', 'own', 'OWNSHIP'],
+    ['hostile_air', 'hostile', 'HOSTILE AIR'],
+    ['hostile_ground', 'hostile', 'HOSTILE GND'],
+    ['friendly_air', 'friendly', 'FRIEND AIR'],
+    ['friendly_ground', 'friendly', 'FRIEND GND'],
+    ['airfield', 'airfield', 'AIRFIELD'],
+    ['bullseye', 'tgt', 'BULL / IP'],
+    ['navaid', 'navaid', 'NAVAID'],
+  ];
+  el.innerHTML = items.map(([kind, cls, label]) =>
+    `<span class="${cls}"><span class="nato-ico">${natoSvg(kind)}</span>${label}</span>`
+  ).join('');
 }
 function ensureMap(){
   if (leafletMap) return;
@@ -1092,35 +1602,59 @@ function drawMapOverlays(){
   const showTheater = document.getElementById('showTheaterAirports')?.checked;
   const hasMission = !!(mapData.mission?.has_picture || (mapData.tracks||[]).length || mapData.ownship);
 
-  // Live / loaded mission airdromes first
-  for (const a of mapData.mission_airdromes || []) {
-    L.circleMarker([a.lat, a.lon], {radius:7, color:'#e0e0e0', weight:1.5, fillColor:'#111', fillOpacity:0.9})
-      .bindTooltip('AD ' + a.name, {className:'map-label map-label-airfield', direction:'right', permanent:true, offset:[8,0]})
-      .addTo(overlayGroup);
+  // Always draw airports that have theater freqs so they stay clickable in a live mission.
+  const drawnIcaos = new Set();
+  for (const a of airportsWithFrequencies()) {
+    const selected = !!(selectedMapAirport && selectedMapAirport.icao === a.icao);
+    const m = L.marker([a.lat, a.lon], {
+      icon: natoIcon('airfield', { selected, hit: true }),
+      zIndexOffset: 400,
+    }).addTo(overlayGroup);
+    bindAirportMarker(m, a.icao, a.name);
+    drawnIcaos.add(String(a.icao || '').toUpperCase());
   }
 
-  // Theater airports only when toggled or no live mission picture yet
+  // Live mission airdromes (may duplicate theater fields — still bind freqs via nearest match)
+  for (const a of mapData.mission_airdromes || []) {
+    const resolved = resolveAirportFromPoint(a.lat, a.lon, a.name);
+    const icao = resolved.icao;
+    if (icao && drawnIcaos.has(String(icao).toUpperCase())) continue;
+    const name = resolved.name || a.name;
+    const selected = !!(selectedMapAirport && (
+      (icao && selectedMapAirport.icao === icao) ||
+      (!icao && selectedMapAirport.name === name)
+    ));
+    const m = L.marker([a.lat, a.lon], {
+      icon: natoIcon('airfield', { selected, hit: true }),
+      zIndexOffset: 350,
+    }).addTo(overlayGroup);
+    bindAirportMarker(m, icao, name);
+  }
+
+  // Extra theater airports (no freq file) only when toggled / no mission picture
   if (showTheater || !hasMission) {
     for (const a of mapData.airports || []) {
-      L.marker([a.lat, a.lon], {
-        icon: iconDiv('<div style="width:10px;height:10px;border:1.5px solid #666;background:#000"></div>')
-      }).bindTooltip((a.icao ? a.icao + ' ' : '') + a.name, {className:'map-label map-label-airfield', direction:'right', offset:[8,0]})
-        .addTo(overlayGroup);
+      if (drawnIcaos.has(String(a.icao || '').toUpperCase())) continue;
+      const selected = !!(selectedMapAirport && selectedMapAirport.icao === a.icao);
+      const m = L.marker([a.lat, a.lon], {
+        icon: natoIcon('airfield', { selected, hit: true }),
+        zIndexOffset: 300,
+      }).addTo(overlayGroup);
+      bindAirportMarker(m, a.icao, a.name);
     }
   }
 
   if (!hasMission || showTheater) {
     for (const n of mapData.navaids || []) {
-      L.circleMarker([n.lat, n.lon], {radius:3, color:'#777', weight:1, fillColor:'#333', fillOpacity:1})
-        .bindTooltip(n.id, {className:'map-label', direction:'right', offset:[6,0]})
+      L.marker([n.lat, n.lon], { icon: natoIcon('navaid', { size: 14 }) })
+        .bindTooltip(n.id, {className:'map-label', direction:'right', offset:[8,0]})
         .addTo(overlayGroup);
     }
   }
 
   if (mapData.bullseye && (!hasMission || showPkg || showTheater)) {
-    L.circleMarker([mapData.bullseye.lat, mapData.bullseye.lon], {
-      radius: 10, color: '#ffd166', weight: 1.5, fillOpacity: 0
-    }).bindTooltip('BULL', {className:'map-label map-label-tgt', permanent:true, direction:'right', offset:[10,0]})
+    L.marker([mapData.bullseye.lat, mapData.bullseye.lon], { icon: natoIcon('bullseye', { size: 26 }) })
+      .bindTooltip('BULL', {className:'map-label map-label-tgt', permanent:true, direction:'right', offset:[14,0]})
       .addTo(overlayGroup);
   }
 
@@ -1130,13 +1664,13 @@ function drawMapOverlays(){
     const tLat = Number(document.getElementById('lat').value);
     const tLon = Number(document.getElementById('lon').value);
     if (pkg?.ip) {
-      L.circleMarker([pkg.ip.lat, pkg.ip.lon], {radius:7, color:'#ffd166', weight:1.5, fillOpacity:0})
-        .bindTooltip(pkg.ip_name || 'IP', {className:'map-label map-label-tgt', permanent:true, direction:'right', offset:[8,0]})
+      L.marker([pkg.ip.lat, pkg.ip.lon], { icon: natoIcon('ip') })
+        .bindTooltip(pkg.ip_name || 'IP', {className:'map-label map-label-tgt', permanent:true, direction:'right', offset:[12,0]})
         .addTo(overlayGroup);
     }
     if (Number.isFinite(tLat) && Number.isFinite(tLon)) {
-      L.circleMarker([tLat, tLon], {radius:8, color:'#ff5c5c', weight:2, fillOpacity:0})
-        .bindTooltip(document.getElementById('tgtName').value || 'TGT', {className:'map-label map-label-hostile', permanent:true, direction:'right', offset:[8,0]})
+      L.marker([tLat, tLon], { icon: natoIcon('target') })
+        .bindTooltip(document.getElementById('tgtName').value || 'TGT', {className:'map-label map-label-hostile', permanent:true, direction:'right', offset:[12,0]})
         .addTo(overlayGroup);
       if (pkg?.ip) {
         L.polyline([[pkg.ip.lat, pkg.ip.lon],[tLat, tLon]], {
@@ -1148,11 +1682,9 @@ function drawMapOverlays(){
     if (wps.length) {
       L.polyline(wps.map(w=>[w.lat,w.lon]), {color:'#445544', weight:1.5, dashArray:'3 3'}).addTo(overlayGroup);
       for (const wp of wps) {
-        L.circleMarker([wp.lat, wp.lon], {
-          radius: 4,
-          color: wp.role==='TGT' ? '#ff5c5c' : '#bbbbbb',
-          fillColor: '#000', fillOpacity: 1, weight: 1.5
-        }).bindTooltip(wp.name || wp.role, {className:'map-label', direction:'right', offset:[6,0]})
+        const kind = wp.role === 'TGT' ? 'target' : (wp.role === 'IP' ? 'ip' : 'navaid');
+        L.marker([wp.lat, wp.lon], { icon: natoIcon(kind, { size: kind === 'navaid' ? 14 : 20 }) })
+          .bindTooltip(wp.name || wp.role, {className:'map-label', direction:'right', offset:[10,0]})
           .addTo(overlayGroup);
       }
     }
@@ -1163,33 +1695,26 @@ function drawMapOverlays(){
     L.polyline([[s.observer_lat, s.observer_lon],[s.target_lat, s.target_lon]], {
       color:'#886622', weight:1.5, dashArray:'4 3'
     }).addTo(overlayGroup);
-    L.circleMarker([s.observer_lat, s.observer_lon], {
-      radius: 8, color: '#7dffa0', weight: 2, fillOpacity: 0
-    }).bindTooltip(`OBS ${s.observer_name}`, {className:'map-label map-label-own', permanent:true, direction:'right', offset:[8,0]})
+    L.marker([s.observer_lat, s.observer_lon], { icon: natoIcon('observer') })
+      .bindTooltip(`OBS ${s.observer_name}`, {className:'map-label map-label-own', permanent:true, direction:'right', offset:[12,0]})
       .addTo(overlayGroup);
   }
 
   for (const t of mapData.tracks || []) {
-    const color = t.side==='hostile' ? '#ff5c5c' : t.side==='friendly' ? '#6eb6ff' : '#888';
     const cls = t.side==='hostile' ? 'map-label-hostile' : t.side==='friendly' ? 'map-label-friendly' : 'map-label';
     const label = `${t.name}${t.alt_ft ? ' ' + Math.round(t.alt_ft) + 'ft' : ''}`;
-    L.circleMarker([t.lat, t.lon], {radius: t.kind==='ground'?4:6, color, weight:1.5, fillColor:color, fillOpacity:0.85})
-      .bindTooltip(label, {className:'map-label '+cls, direction:'right', permanent:true, offset:[8,0]})
+    L.marker([t.lat, t.lon], { icon: natoIcon(trackNatoKind(t)) })
+      .bindTooltip(label, {className:'map-label '+cls, direction:'right', permanent:true, offset:[12,0]})
       .addTo(overlayGroup);
   }
 
   if (mapData.ownship && (Math.abs(mapData.ownship.lat)>0.01 || Math.abs(mapData.ownship.lon)>0.01)) {
     const o = mapData.ownship;
-    // High-contrast ownship: ring + filled chevron (MapLibre-safe, not CSS triangle)
-    L.circleMarker([o.lat, o.lon], {
-      radius: 14, color: '#7dffa0', weight: 2, fillColor: '#7dffa0', fillOpacity: 0.15
-    }).addTo(overlayGroup);
-    L.circleMarker([o.lat, o.lon], {
-      radius: 6, color: '#fff', weight: 2, fillColor: '#7dffa0', fillOpacity: 1
-    }).bindTooltip(
-      `${o.callsign}  HDG ${Math.round(o.heading_deg||0)}  ${Math.round(o.alt_ft||0)} FT`,
-      {className:'map-label map-label-own', permanent:true, direction:'right', offset:[12,0]}
-    ).addTo(overlayGroup);
+    L.marker([o.lat, o.lon], { icon: natoIcon('ownship', { size: 26 }) })
+      .bindTooltip(
+        `${o.callsign}  HDG ${Math.round(o.heading_deg||0)}  ${Math.round(o.alt_ft||0)} FT`,
+        {className:'map-label map-label-own', permanent:true, direction:'right', offset:[14,0]}
+      ).addTo(overlayGroup);
     if (followOwnship) leafletMap.panTo([o.lat, o.lon], {animate:true});
   }
 
@@ -1366,10 +1891,23 @@ async function playReplyAudio(data){
   }
 }
 
-const ATIS_LOOP_MS = 50000;
+// Soft-loop only while parked on Information. Debounce so dialing past ATIS does not
+// start a broadcast; leave ATIS immediately stops audio. Browser autoplay needs a
+// prior gesture — unlock on click/key, and if play is blocked ask for a click.
+const ATIS_DEBOUNCE_MS = 1200;
+const ATIS_GAP_MS = 3500;
 let atisListenFreq = null;
+let atisArmedFreq = null;
+let atisDebounceTimer = null;
 let atisLoopTimer = null;
 let atisPlayBusy = false;
+let atisAudio = null;
+let atisObjectUrl = null;
+let atisGen = 0;
+let atisAudioUnlocked = false;
+let atisNeedsGesture = false;
+let atisPendingData = null;
+let atisSpeechActive = false;
 
 function updateAtisStrip(st){
   const el = document.getElementById('atisStrip');
@@ -1381,24 +1919,172 @@ function updateAtisStrip(st){
     return;
   }
   el.hidden = false;
-  el.textContent = `Listening ATIS · ${a.callsign || a.airport || 'Information'} · Info ${a.letter || '—'}`;
+  const tag = `${a.callsign || a.airport || 'Information'} · Info ${a.letter || '—'}`;
+  if (atisNeedsGesture) {
+    el.textContent = `ATIS ready · click this page to play · ${tag}`;
+    return;
+  }
+  if (atisListenFreq == null) {
+    el.textContent = `ATIS tuned · hold for listen · ${tag}`;
+    return;
+  }
+  el.textContent = `Listening ATIS · ${tag}`;
 }
 
-function stopAtisListen(){
-  atisListenFreq = null;
+function ensureAtisAudio(){
+  if (!atisAudio) atisAudio = new Audio();
+  return atisAudio;
+}
+
+async function unlockAtisAudio(){
+  const audio = ensureAtisAudio();
+  if (atisAudioUnlocked) {
+    if (atisNeedsGesture) resumeAtisAfterGesture();
+    return;
+  }
+  try {
+    // Tiny silent wav unlocks autoplay for later setTimeout plays on this element.
+    audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=';
+    await audio.play();
+    audio.pause();
+    audio.removeAttribute('src');
+    try { audio.load(); } catch(_) {}
+    atisAudioUnlocked = true;
+  } catch(_) {
+    atisAudioUnlocked = false;
+  }
+  if (atisNeedsGesture) resumeAtisAfterGesture();
+}
+
+function resumeAtisAfterGesture(){
+  if (!atisNeedsGesture || !atisListenFreq) return;
+  atisNeedsGesture = false;
+  updateAtisStrip(state);
+  if (atisPendingData) {
+    const data = atisPendingData;
+    atisPendingData = null;
+    const gen = atisGen;
+    playAtisPayload(data, gen).finally(() => {
+      if (gen === atisGen && atisListenFreq) scheduleAtisLoop();
+    });
+    return;
+  }
+  playAtisBroadcast();
+}
+
+document.addEventListener('pointerdown', () => { unlockAtisAudio(); }, {capture:true});
+document.addEventListener('keydown', () => { unlockAtisAudio(); }, {capture:true});
+
+function releaseAtisMedia(){
+  if (atisAudio) {
+    try { atisAudio.pause(); } catch(_) {}
+    try { atisAudio.removeAttribute('src'); atisAudio.load(); } catch(_) {}
+  }
+  if (atisObjectUrl) {
+    try { URL.revokeObjectURL(atisObjectUrl); } catch(_) {}
+    atisObjectUrl = null;
+  }
+}
+
+function stopAtisAudio(){
+  atisGen += 1;
+  atisNeedsGesture = false;
+  atisPendingData = null;
+  releaseAtisMedia();
+  // Only cancel browser TTS if ATIS owns it — do not kill Ground/Tower replies.
+  if (atisSpeechActive && 'speechSynthesis' in window) {
+    try { speechSynthesis.cancel(); } catch(_) {}
+  }
+  atisSpeechActive = false;
+}
+
+function clearAtisTimers(){
+  if (atisDebounceTimer) {
+    clearTimeout(atisDebounceTimer);
+    atisDebounceTimer = null;
+  }
   if (atisLoopTimer) {
     clearTimeout(atisLoopTimer);
     atisLoopTimer = null;
   }
 }
 
-function scheduleAtisLoop(){
-  if (atisLoopTimer) clearTimeout(atisLoopTimer);
-  atisLoopTimer = setTimeout(() => { playAtisBroadcast(false); }, ATIS_LOOP_MS);
+function stopAtisListen(){
+  atisListenFreq = null;
+  atisArmedFreq = null;
+  atisPlayBusy = false;
+  clearAtisTimers();
+  stopAtisAudio();
 }
 
-async function playAtisBroadcast(immediate){
+function scheduleAtisLoop(){
+  if (atisLoopTimer) clearTimeout(atisLoopTimer);
+  atisLoopTimer = setTimeout(() => { playAtisBroadcast(); }, ATIS_GAP_MS);
+}
+
+function wavPeak(bytes){
+  let peak = 0;
+  for (let i=44; i<Math.min(bytes.length, 44+4000); i+=2) {
+    const v = (bytes[i+1] << 8) | bytes[i];
+    const s = v > 32767 ? v - 65536 : v;
+    peak = Math.max(peak, Math.abs(s));
+  }
+  return peak;
+}
+
+function speakAtisText(spoken, gen){
+  return new Promise(res => {
+    if (!spoken || !('speechSynthesis' in window)) { res(false); return; }
+    const u = new SpeechSynthesisUtterance(spoken);
+    u.rate = 1.05; u.pitch = 0.9;
+    u.onend = () => { atisSpeechActive = false; res(gen === atisGen); };
+    u.onerror = () => { atisSpeechActive = false; res(false); };
+    atisSpeechActive = true;
+    speechSynthesis.speak(u);
+  });
+}
+
+async function playAtisPayload(data, gen){
+  if (!data || !data.audio_wav_b64) {
+    return speakAtisText(data && (data.reply || data.text), gen);
+  }
+  const bin = atob(data.audio_wav_b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  if (bytes.length < 1000 || wavPeak(bytes) <= 80) {
+    return speakAtisText(data.reply || data.text, gen);
+  }
+  if (gen !== atisGen) return false;
+  releaseAtisMedia();
+  const blob = new Blob([bytes], {type:'audio/wav'});
+  atisObjectUrl = URL.createObjectURL(blob);
+  const audio = ensureAtisAudio();
+  audio.src = atisObjectUrl;
+  try {
+    await audio.play();
+    atisAudioUnlocked = true;
+    atisNeedsGesture = false;
+    if (gen !== atisGen) { try { audio.pause(); } catch(_) {} return false; }
+    await new Promise(res => {
+      audio.onended = res;
+      audio.onerror = res;
+    });
+    return gen === atisGen;
+  } catch (err) {
+    // Autoplay blocked until a gesture — keep payload and ask the user to click.
+    atisPendingData = data;
+    atisNeedsGesture = true;
+    updateAtisStrip(state);
+    return false;
+  }
+}
+
+async function playAtisBroadcast(){
   if (!atisListenFreq) return;
+  if (atisNeedsGesture) {
+    updateAtisStrip(state);
+    return;
+  }
   if (typeof pttBusy !== 'undefined' && pttBusy) {
     scheduleAtisLoop();
     return;
@@ -1407,40 +2093,77 @@ async function playAtisBroadcast(immediate){
     scheduleAtisLoop();
     return;
   }
-  if (atisPlayBusy) return;
+  if (atisPlayBusy) {
+    scheduleAtisLoop();
+    return;
+  }
   atisPlayBusy = true;
   const freq = atisListenFreq;
+  const gen = atisGen;
+  let played = false;
   try {
     const data = await j(`/api/atis?freq_mhz=${encodeURIComponent(freq)}`);
+    if (gen !== atisGen) return;
     if (!atisListenFreq || Math.abs(Number(atisListenFreq) - Number(freq)) > 0.001) return;
     if (data.text) {
       const replyEl = document.getElementById('reply');
       if (replyEl) replyEl.textContent = data.text;
     }
-    await playReplyAudio(data);
+    played = await playAtisPayload(data, gen);
   } catch (_) {
-    /* leave strip; retry on loop */
+    /* leave strip; do not hammer /api/atis on failure */
+    played = false;
   } finally {
     atisPlayBusy = false;
-    if (atisListenFreq && Math.abs(Number(atisListenFreq) - Number(freq)) < 0.001) {
+    // Soft-loop only after a successful play. Autoplay-blocked waits for gesture.
+    if (played && gen === atisGen && atisListenFreq && Math.abs(Number(atisListenFreq) - Number(freq)) < 0.001) {
       scheduleAtisLoop();
     }
   }
 }
 
-function syncAtisListen(st){
+function armAtisDebounce(freq, immediate){
+  clearAtisTimers();
+  atisListenFreq = null;
+  atisArmedFreq = freq;
+  atisPlayBusy = false;
+  atisNeedsGesture = false;
+  atisPendingData = null;
+  updateAtisStrip(state);
+  const start = () => {
+    atisDebounceTimer = null;
+    if (atisArmedFreq == null || Math.abs(Number(atisArmedFreq) - freq) > 0.001) return;
+    atisListenFreq = freq;
+    updateAtisStrip(state);
+    playAtisBroadcast();
+  };
+  if (immediate) {
+    start();
+    return;
+  }
+  atisDebounceTimer = setTimeout(start, ATIS_DEBOUNCE_MS);
+}
+
+function syncAtisListen(st, opts){
+  const immediate = !!(opts && opts.immediate);
   const a = st && st.atis;
   if (!a || !a.tuned) {
     stopAtisListen();
+    updateAtisStrip(st);
     return;
   }
   const freq = Number(a.freq_mhz);
   if (atisListenFreq != null && Math.abs(Number(atisListenFreq) - freq) < 0.001) {
+    updateAtisStrip(st);
     return; // already looping this ATIS
   }
-  stopAtisListen();
-  atisListenFreq = freq;
-  playAtisBroadcast(true);
+  if (!immediate && atisArmedFreq != null && Math.abs(Number(atisArmedFreq) - freq) < 0.001 && atisDebounceTimer) {
+    updateAtisStrip(st);
+    return; // debounce already running
+  }
+  // New / recovered tune — only kill audio when switching away from an active listen
+  if (atisListenFreq != null) stopAtisAudio();
+  armAtisDebounce(freq, immediate);
 }
 
 const pttEl = document.getElementById('ptt');
@@ -1704,13 +2427,19 @@ document.getElementById('freq').addEventListener('change', async ()=>{
   // Station list is a manual tune of the active COM when jet isn't feeding, or override.
   const f = Number(document.getElementById('freq').value);
   if (!Number.isFinite(f)) return;
+  await unlockAtisAudio();
   const body = { active_radio: state?.active_radio || 1, freq_mhz: f };
+  armAtisImmediate(f);
   applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
 });
 document.getElementById('send').onclick=sendTx;
 document.getElementById('gen').onclick=generate;
 document.getElementById('exp').onclick=exportPkg;
-document.getElementById('telStart').onclick=async()=>{ applyState(await j('/api/telemetry/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({port:19090})})); refreshMap(); };
+document.getElementById('telStart').onclick=async()=>{
+  await unlockAtisAudio();
+  applyState(await j('/api/telemetry/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({port:19090})}));
+  refreshMap();
+};
 document.getElementById('telStop').onclick=async()=>{ applyState(await j('/api/telemetry/stop',{method:'POST'})); refreshMap(); };
 document.getElementById('telReplay').onclick=async()=>{ applyState(await j('/api/telemetry/replay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})})); refreshMap(); };
 document.getElementById('installBridge').onclick=async()=>{
@@ -1741,6 +2470,7 @@ document.getElementById('tx').addEventListener('keydown',e=>{ if(e.key==='Enter'
   const el=document.getElementById(id);
   if (el) el.addEventListener('change', drawMapOverlays);
 });
+document.getElementById('mapFreqClear').onclick=()=>clearMapAirport();
 document.getElementById('mapFit').onclick=()=>{
   followOwnship=false;
   didAutoFitLive=false;

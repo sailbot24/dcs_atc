@@ -9,13 +9,21 @@ from typing import Any
 
 MANAGED_BEGIN = "-- BEGIN DCS-ATC MANAGED EXPORT"
 MANAGED_END = "-- END DCS-ATC MANAGED EXPORT"
-BRIDGE_VERSION = "0.2.0"
+BRIDGE_VERSION = "0.2.1"
 KNOWN_PROFILES = ("DCS", "DCS.openbeta")
+_PROFILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
 def default_saved_games() -> Path:
     home = Path(os.environ.get("USERPROFILE") or Path.home())
     return home / "Saved Games"
+
+
+def safe_profile_name(profile: str) -> str:
+    name = str(profile or "").strip() or "DCS"
+    if not _PROFILE_RE.fullmatch(name) or ".." in name:
+        raise ValueError(f"invalid DCS profile name: {profile!r}")
+    return name
 
 
 def _lua_source_dir() -> Path:
@@ -27,7 +35,11 @@ def install_bridge(profile: str = "DCS", saved_games: Path | None = None) -> dic
     Install Export.lua include + Scripts/DCS-ATC Lua files into a DCS Saved Games profile.
     Returns paths written.
     """
-    root = (saved_games or default_saved_games()) / profile
+    profile = safe_profile_name(profile)
+    sg = (saved_games or default_saved_games()).resolve()
+    root = (sg / profile).resolve()
+    if not root.is_relative_to(sg):
+        raise ValueError(f"profile path escapes Saved Games: {profile!r}")
     scripts = root / "Scripts"
     hooks = root / "Scripts" / "Hooks"
     dest = scripts / "DCS-ATC"
@@ -58,6 +70,7 @@ def install_bridge(profile: str = "DCS", saved_games: Path | None = None) -> dic
 
 
 def installed_bridge_version(profile: str = "DCS", saved_games: Path | None = None) -> str | None:
+    profile = safe_profile_name(profile)
     path = (saved_games or default_saved_games()) / profile / "Scripts" / "DCS-ATC" / "VERSION"
     if not path.exists():
         # Legacy install without VERSION stamp
@@ -93,17 +106,18 @@ def ensure_bridge(profile: str = "DCS", saved_games: Path | None = None) -> dict
 
 def discover_profiles(saved_games: Path | None = None, preferred: str | None = None) -> list[str]:
     sg = saved_games or default_saved_games()
+    pref = safe_profile_name(preferred) if preferred else None
     found: list[str] = []
     for name in KNOWN_PROFILES:
         if (sg / name).is_dir() and name not in found:
             found.append(name)
-    if preferred and preferred not in found:
+    if pref and pref not in found:
         # Still ensure configured profile even if folder will be created
-        found.append(preferred)
-    elif preferred and preferred in found:
-        found = [preferred] + [p for p in found if p != preferred]
+        found.append(pref)
+    elif pref and pref in found:
+        found = [pref] + [p for p in found if p != pref]
     if not found:
-        found = [preferred or "DCS"]
+        found = [pref or "DCS"]
     return found
 
 
@@ -124,11 +138,17 @@ def ensure_all_bridges(
 
 def write_cockpit_hint(aircraft_id: str, profile: str = "DCS", saved_games: Path | None = None) -> Path:
     """Tell Export.lua which airframe is selected so Radio 1/2 device IDs resolve."""
-    root = (saved_games or default_saved_games()) / profile
+    import json
+
+    profile = safe_profile_name(profile)
+    sg = (saved_games or default_saved_games()).resolve()
+    root = (sg / profile).resolve()
+    if not root.is_relative_to(sg):
+        raise ValueError(f"profile path escapes Saved Games: {profile!r}")
     dest = root / "Scripts" / "DCS-ATC"
     dest.mkdir(parents=True, exist_ok=True)
     path = dest / "cockpit-hint.json"
-    path.write_text(f'{{"aircraft":"{aircraft_id}"}}\n', encoding="utf-8")
+    path.write_text(json.dumps({"aircraft": str(aircraft_id)}) + "\n", encoding="utf-8")
     return path
 
 

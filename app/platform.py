@@ -12,6 +12,7 @@ from ifr.planner import IFREngine, IFRPlanner
 from jtac.engine import JTACEngine
 from kneeboard.publisher import KneeboardPublisher
 from radio.discipline import RadioDiscipline
+from radio import strip as flight_strip
 from radio.router import RadioRouter, Station
 from speech.asr import LocalASR
 from speech.pipeline import SpeechPipeline
@@ -68,21 +69,33 @@ class Platform:
                 awacs_name = s.callsign
                 break
 
+        taxi_nets = (self.theater.get("taxi_networks") or {}).get("airports") or {}
         self.atc_by_icao: dict[str, ATCEngine] = {}
         for a in airports:
             icao = a["icao"]
             rw = a.get("active_runway", "13")
+            net = taxi_nets.get(icao) or {}
+            taxi_routes = dict(net.get("routes") or a.get("taxi") or {})
             taxi_out = (
-                a.get("taxi", {}).get(f"to_runway_{rw}")
-                or next(iter([v for k, v in (a.get("taxi") or {}).items() if k.startswith("to_runway")]), None)
+                taxi_routes.get(f"to_runway_{rw}")
+                or a.get("taxi", {}).get(f"to_runway_{rw}")
+                or next(iter([v for k, v in taxi_routes.items() if k.startswith("to_runway")]), None)
                 or ["Alpha"]
             )
-            taxi_in = a.get("taxi", {}).get("to_parking") or ["Alpha"]
+            taxi_in = taxi_routes.get("to_parking") or a.get("taxi", {}).get("to_parking") or ["Alpha"]
+            headings = {
+                str(r["id"]): float(r.get("heading") or 0.0) for r in (a.get("runways") or []) if r.get("id")
+            }
             dep_name, dep_freq = None, None
+            tower_name, tower_freq = None, None
             for s in stations:
-                if (s.airport_icao or "") == icao and s.facility.upper() == "DEPARTURE":
+                if (s.airport_icao or "") != icao:
+                    continue
+                fac = s.facility.upper()
+                if fac == "DEPARTURE":
                     dep_name, dep_freq = s.callsign, s.frequency_mhz
-                    break
+                if fac == "TOWER":
+                    tower_name, tower_freq = s.callsign, s.frequency_mhz
             self.atc_by_icao[icao] = ATCEngine(
                 airport_icao=icao,
                 airport_name=a["name"],
@@ -90,11 +103,16 @@ class Platform:
                 active_runway=rw,
                 taxi_out=list(taxi_out),
                 taxi_in=list(taxi_in),
+                taxi_routes=taxi_routes,
+                runway_headings=headings,
                 wind=f"{int(a.get('runways', [{}])[0].get('heading', 130))} at 6",
+                tower_name=tower_name,
+                tower_freq=tower_freq,
                 dep_name=dep_name,
                 dep_freq=dep_freq,
                 awacs_name=awacs_name,
                 awacs_freq=awacs_freq,
+                stations=stations,
                 discipline=self.discipline,
             )
 
@@ -106,6 +124,7 @@ class Platform:
             default_origin="UGSB",
             stations=stations,
             airport_meta=airport_meta,
+            discipline=self.discipline,
         )
         jt = agencies["jtac"]
         jtac_freq = None
@@ -126,6 +145,8 @@ class Platform:
             jtac_callsign=jt.get("terminal_callsign", "Pointer"),
             jtac_freq_mhz=float(jtac_freq or 138.05),
             aircraft_id=aircraft_id,
+            stations=stations,
+            recovery_icao="UGSB",
             discipline=self.discipline,
         )
 
@@ -160,16 +181,33 @@ class Platform:
                 tasking=jt["tasking_callsign"],
                 terminal=jt["terminal_callsign"],
             )
+            self.publish_taxi_for_icao("UGSB")
 
         def atc_handler(intent, world, station):
+            cs = intent.callsign or callsign
+            decision = flight_strip.validate_station(world, station, self.discipline)
+            if decision in {
+                flight_strip.StripDecision.BLOCK_WRONG_AIRPORT,
+                flight_strip.StripDecision.BLOCK_SKIP,
+            }:
+                return flight_strip.redirect_message(
+                    cs,
+                    station,
+                    world,
+                    stations=stations,
+                    reason=decision,
+                )
             icao = station.airport_icao or "UGSB"
             engine = self.atc_by_icao.get(icao) or self.atc
-            st = engine._state(intent.callsign or callsign)
+            st = engine._state(cs)
             if not st.taxi_route:
                 st.taxi_route = list(engine.taxi_out)
             if not st.parking_route:
                 st.parking_route = list(engine.taxi_in)
-            return engine.handle(intent, world, station)
+            msg = engine.handle(intent, world, station)
+            if msg is not None:
+                flight_strip.bind_contact(world, station)
+            return msg
 
         self.router.register_handler("atc", atc_handler)
         self.router.register_handler("ifr", self.ifr.handle)
@@ -203,6 +241,7 @@ class Platform:
         self.discipline = RadioDiscipline.from_value(mode)
         for eng in self.atc_by_icao.values():
             eng.discipline = self.discipline
+        self.ifr.discipline = self.discipline
         self.awacs.discipline = self.discipline
         self.awacs.aircraft_id = getattr(self.kneeboard, "aircraft_id", self.awacs.aircraft_id)
         self.configure_speech()
@@ -233,8 +272,27 @@ class Platform:
             tasking=self.jtac.tasking_callsign,
             terminal=self.jtac.terminal_callsign,
         )
+        icao = self.kneeboard.last_taxi_icao or "UGSB"
+        self.publish_taxi_for_icao(icao)
+
+    def publish_taxi_for_icao(self, icao: str | None, *, force: bool = False) -> list:
+        from data.loader import safe_icao
+
+        key = safe_icao(icao)
+        if not key or not self.kneeboard.enabled:
+            return []
+        if not force and self.kneeboard.last_taxi_icao == key and self.kneeboard.last_taxi_paths:
+            return list(self.kneeboard.last_taxi_paths)
+        nets = (self.theater.get("taxi_networks") or {}).get("airports") or {}
+        net = nets.get(key)
+        if not net:
+            return []
+        return self.kneeboard.publish_taxi_chart(net)
 
     def set_tuned_freq(self, freq_mhz: float) -> None:
+        station = self.router.station_for_freq(freq_mhz)
+        if station and station.airport_icao:
+            self.publish_taxi_for_icao(station.airport_icao)
         if self.world.ownship:
             self.world.ownship.freq_mhz = freq_mhz
         else:

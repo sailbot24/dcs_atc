@@ -4,6 +4,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from radio.contracts import Clearance, Intent, IntentName, RadioMessage
+from radio.discipline import RadioDiscipline
+from radio import handoff as handoff_seq
+from radio import strip as flight_strip
 from radio.phraseology import message_from_clearance
 from radio.router import Station
 from world.state import WorldState
@@ -24,7 +27,7 @@ class RoutePlan:
 class IFRPilotState:
     plan: RoutePlan | None = None
     squawk: str | None = None
-    phase: str = "filed"  # filed | cleared | departed | approach | tower
+    phase: str = "filed"  # filed | cleared | departed | center | approach | tower
     style: str = "civilian"
 
 
@@ -85,11 +88,13 @@ class IFREngine:
         *,
         stations: list[Station] | None = None,
         airport_meta: dict[str, dict[str, Any]] | None = None,
+        discipline: RadioDiscipline | None = None,
     ) -> None:
         self.planner = planner
         self.default_origin = default_origin
         self.stations = list(stations or [])
         self.airport_meta = airport_meta or {}
+        self.discipline = discipline or RadioDiscipline.from_env()
         self._pilots: dict[str, IFRPilotState] = {}
 
     def reset(self) -> None:
@@ -106,15 +111,32 @@ class IFREngine:
         return "military" if kind == "military" else "civilian"
 
     def _freq(self, icao: str | None, facility: str) -> tuple[str | None, float | None]:
-        icao = (icao or "").upper()
-        for s in self.stations:
-            if (s.airport_icao or "").upper() == icao and s.facility.upper() == facility.upper():
-                return s.callsign, s.frequency_mhz
+        target = handoff_seq.resolve(self.stations, facility, airport_icao=icao)
+        if target:
+            return target.callsign, target.frequency_mhz
         return None, None
 
     def _runway(self, icao: str | None) -> str:
         meta = self.airport_meta.get((icao or "").upper(), {})
         return str(meta.get("active_runway") or "13")
+
+    def _next(
+        self,
+        current: str,
+        *,
+        origin: str | None,
+        dest: str | None,
+        kind: str | None = None,
+        context: str | None = None,
+    ) -> handoff_seq.HandoffTarget | None:
+        return handoff_seq.next_after(
+            current,
+            self.stations,
+            airport_kind=kind,
+            origin_icao=origin,
+            dest_icao=dest,
+            context=context,
+        )
 
     def handle(self, intent: Intent, world: WorldState, station: Station) -> RadioMessage | None:
         cs = intent.callsign or "Aircraft"
@@ -123,6 +145,38 @@ class IFREngine:
         pilot = self._pilot(cs)
         origin = station.airport_icao or self.default_origin
         style = self._style_for(origin)
+
+        decision = flight_strip.validate_station(world, station, self.discipline)
+        if decision in {
+            flight_strip.StripDecision.BLOCK_WRONG_AIRPORT,
+            flight_strip.StripDecision.BLOCK_SKIP,
+        }:
+            return flight_strip.redirect_message(
+                cs,
+                station,
+                world,
+                stations=self.stations,
+                reason=decision,
+            )
+
+        handoff_seq.note_facility_contact(world, facility)
+
+        # Accepting Contact/Switch on the *from* freq — next facility listens after they tune.
+        if intent.name == IntentName.ACCEPT_HANDOFF and not handoff_seq.is_listening(world, station):
+            return RadioMessage(
+                facility=station.callsign,
+                callsign=cs,
+                text=handoff_seq.accept_ack_text(cs, station.callsign, world),
+            )
+
+        arrived = handoff_seq.mark_arrived(world, station)
+        # Soft entry on armed next freq: "with you" / switching / bare call → treat as radar contact.
+        soft_entry = arrived and intent.name in {
+            IntentName.ACCEPT_HANDOFF,
+            IntentName.UNKNOWN,
+            IntentName.READY,
+            IntentName.CHECK_IN,
+        }
 
         if intent.name == IntentName.REQUEST_IFR_CLEARANCE or (
             facility == "CLEARANCE" and intent.name in {IntentName.UNKNOWN, IntentName.READY, IntentName.REQUEST_IFR_CLEARANCE}
@@ -153,15 +207,53 @@ class IFREngine:
             pilot.squawk = sq
             pilot.phase = "cleared"
             pilot.style = style
+            handoff_seq.set_control_lane(world, "civil")
             world.add_clearance(unit_key, "CLEARANCE", "ifr", clr.model_dump())
             msg = message_from_clearance(station.callsign, clr, style=style)
-            twr_name, twr_freq = self._freq(origin, "TOWER")
-            if twr_name and twr_freq:
-                msg.text += f" Contact {twr_name} {twr_freq:.3f} when ready."
+            nxt = self._next("CLEARANCE", origin=origin, dest=dest_icao)
+            handoff_seq.append_contact(
+                msg,
+                nxt,
+                when_ready=True,
+                style=style,
+                world=world,
+                from_facility="CLEARANCE",
+            )
+            flight_strip.bind_contact(world, station, dest_icao=dest_icao)
             return msg
 
-        if facility == "DEPARTURE" or intent.name == IntentName.RADAR_CONTACT:
+        if facility == "CENTER":
             plan = pilot.plan
+            dest = plan.dest if plan else None
+            alt = plan.altitude_ft if plan else None
+            clr = Clearance(
+                kind="departure",
+                facility="CENTER",
+                callsign=cs,
+                altitude_ft=alt,
+                squawk=pilot.squawk,
+            )
+            pilot.phase = "center"
+            handoff_seq.set_control_lane(world, "civil")
+            world.add_clearance(unit_key, "CENTER", "center", clr.model_dump())
+            msg = message_from_clearance(
+                station.callsign, clr, expect_readback=False, style=pilot.style or style
+            )
+            alt_txt = f", climb and maintain {alt}" if alt else ""
+            msg.text = f"{cs}, {station.callsign}, radar contact{alt_txt}, proceed as cleared."
+            nxt = self._next("CENTER", origin=plan.origin if plan else origin, dest=dest)
+            handoff_seq.append_contact(
+                msg, nxt, style=pilot.style or style, world=world, from_facility="CENTER"
+            )
+            flight_strip.bind_contact(world, station, dest_icao=dest)
+            return msg
+
+        if facility == "DEPARTURE" or (
+            intent.name == IntentName.RADAR_CONTACT and facility not in {"APPROACH", "CENTER"}
+        ) or (soft_entry and facility == "DEPARTURE"):
+            plan = pilot.plan
+            if pilot.phase in {"filed", "cleared"}:
+                pilot.phase = "departed"
             alt = plan.altitude_ft if plan else None
             clr = Clearance(
                 kind="departure",
@@ -171,15 +263,27 @@ class IFREngine:
                 squawk=pilot.squawk,
             )
             pilot.phase = "departed"
+            handoff_seq.set_control_lane(world, "civil")
             world.add_clearance(unit_key, "DEPARTURE", "departure", clr.model_dump())
-            msg = message_from_clearance(station.callsign, clr, expect_readback=False, style=pilot.style or style)
+            msg = message_from_clearance(
+                station.callsign, clr, expect_readback=False, style=pilot.style or style
+            )
             dest = plan.dest if plan else None
-            app_name, app_freq = self._freq(dest, "APPROACH")
-            if app_name and app_freq:
-                msg.text += f" Expect {app_name} {app_freq:.3f}."
+            origin_icao = plan.origin if plan else origin
+            nxt = self._next("DEPARTURE", origin=origin_icao, dest=dest)
+            if nxt and nxt.facility == "CENTER":
+                handoff_seq.append_contact(
+                    msg, nxt, style=pilot.style or style, world=world, from_facility="DEPARTURE"
+                )
+            elif nxt:
+                msg.text += handoff_seq.expect_suffix(nxt)
+                handoff_seq.arm_pending(world, nxt, from_facility="DEPARTURE")
+            flight_strip.bind_contact(world, station, dest_icao=dest)
             return msg
 
-        if facility == "APPROACH" or intent.name == IntentName.FIELD_IN_SIGHT:
+        if facility == "APPROACH" or intent.name == IntentName.FIELD_IN_SIGHT or (
+            soft_entry and facility == "APPROACH"
+        ):
             plan = pilot.plan
             dest = plan.dest if plan else (station.airport_icao or self.default_origin)
             rw = self._runway(dest)
@@ -192,11 +296,14 @@ class IFREngine:
                 text_items={"approach": "visual", "dest": dest},
             )
             pilot.phase = "approach"
+            handoff_seq.set_control_lane(world, "civil")
             world.add_clearance(unit_key, "APPROACH", "approach", clr.model_dump())
             msg = message_from_clearance(station.callsign, clr, expect_readback=False, style=style_dest)
-            twr_name, twr_freq = self._freq(dest, "TOWER")
-            if twr_name and twr_freq:
-                msg.text += f" Contact {twr_name} {twr_freq:.3f}."
+            nxt = self._next("APPROACH", origin=plan.origin if plan else origin, dest=dest)
+            handoff_seq.append_contact(
+                msg, nxt, style=style_dest, world=world, from_facility="APPROACH"
+            )
+            flight_strip.bind_contact(world, station, dest_icao=dest)
             return msg
 
         if intent.name == IntentName.READBACK:

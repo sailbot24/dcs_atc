@@ -65,9 +65,9 @@ def speak_clearance(
     if kind == "handoff":
         dest = clearance.text_items.get("next", "next frequency")
         freq = clearance.frequency_mhz
-        freq_txt = f" on {freq:.3f}" if freq else ""
+        freq_txt = f" {freq:.3f}" if freq else ""
         if mil:
-            return f"{cs}, {fac}, contact {dest}{freq_txt}."
+            return f"{cs}, {fac}, switch {dest}{freq_txt}."
         return f"{cs}, {fac}, contact {dest}{freq_txt}."
 
     if kind == "ifr":

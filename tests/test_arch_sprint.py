@@ -139,12 +139,25 @@ def test_ownship_fuel_from_frame():
 
 
 def test_atc_takeoff_handoff_awacs():
+    """Military airport Tower takeoff hands to AWACS (airport kind gate)."""
     p = Platform(theater="caucasus", callsign="Colt 11", aircraft_id="A-10C_2", kneeboard=False)
-    st = next(s for s in p.router.stations if s.facility.upper() == "TOWER" and (s.airport_icao or "") == "UGSB")
+    st = next(s for s in p.router.stations if s.facility.upper() == "TOWER" and (s.airport_icao or "") == "UGKS")
     msg = p.speech.handle_text("Colt 11 ready for takeoff", freq_mhz=st.frequency_mhz)
     assert "Overlord" in msg.message.text
     assert "251.000" in msg.message.text or "251" in msg.message.text
     assert msg.message.facts is not None
+
+
+def test_atc_takeoff_handoff_departure_civilian():
+    """Civilian airport Tower takeoff hands to Departure, not Overlord."""
+    p = Platform(theater="caucasus", callsign="Viper 11", kneeboard=False)
+    st = next(s for s in p.router.stations if s.facility.upper() == "TOWER" and (s.airport_icao or "") == "UGSB")
+    msg = p.speech.handle_text("Viper 11 ready for takeoff", freq_mhz=st.frequency_mhz)
+    assert "cleared for takeoff" in msg.message.text.lower()
+    assert "Batumi Departure" in msg.message.text
+    assert "128.500" in msg.message.text
+    assert "Overlord" not in msg.message.text
+    assert p.world.control_lane == "civil"
 
 
 def test_awacs_director_cas_vs_cap():

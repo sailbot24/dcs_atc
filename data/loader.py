@@ -1,12 +1,39 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
+_THEATER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_ICAO_RE = re.compile(r"^[A-Za-z0-9]{3,4}$")
+
+
+def safe_theater_name(name: str | None, *, default: str = "caucasus") -> str:
+    """Reject path traversal / odd slugs for theater directory names."""
+    raw = (default if name is None else str(name)).strip()
+    if not _THEATER_RE.fullmatch(raw):
+        raise ValueError(f"invalid theater name: {name!r}")
+    return raw
+
+
+def safe_icao(icao: str | None) -> str | None:
+    """Normalize ICAO; return None if not a safe 3–4 char code."""
+    if icao is None:
+        return None
+    key = str(icao).strip().upper()
+    if not _ICAO_RE.fullmatch(key):
+        return None
+    return key
+
 
 def theater_path(name: str = "caucasus") -> Path:
-    return Path(__file__).resolve().parent / "theaters" / name
+    safe = safe_theater_name(name)
+    root = Path(__file__).resolve().parent / "theaters"
+    path = (root / safe).resolve()
+    if not path.is_relative_to(root.resolve()):
+        raise ValueError(f"theater path escapes data root: {name!r}")
+    return path
 
 
 def load_theater(name: str = "caucasus") -> dict[str, Any]:
@@ -17,6 +44,8 @@ def load_theater(name: str = "caucasus") -> dict[str, Any]:
     agencies = _read_json(root / "agencies.json")
     map_path = root / "map.json"
     theater_map = _read_json(map_path) if map_path.exists() else _default_map(airports)
+    taxi_path = root / "taxi_networks.json"
+    taxi_networks = _read_json(taxi_path) if taxi_path.exists() else {"airports": {}}
     return {
         "name": name,
         "airports": airports,
@@ -24,6 +53,7 @@ def load_theater(name: str = "caucasus") -> dict[str, Any]:
         "navdata": nav,
         "agencies": agencies,
         "map": theater_map,
+        "taxi_networks": taxi_networks,
         "root": root,
     }
 

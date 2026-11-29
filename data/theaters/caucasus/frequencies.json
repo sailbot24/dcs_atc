@@ -116,6 +116,7 @@
     {"icao": "XRMF", "facility": "TOWER", "callsign": "Mozdok Tower", "frequency_mhz": 137.200, "agency": "atc"},
     {"icao": "XRMF", "facility": "DEPARTURE", "callsign": "Mozdok Departure", "frequency_mhz": 138.500, "agency": "ifr"},
 
+    {"icao": null, "facility": "CENTER", "callsign": "Caucasus Center", "frequency_mhz": 127.500, "agency": "ifr"},
     {"icao": null, "facility": "AWACS", "callsign": "Overlord", "frequency_mhz": 251.000, "agency": "awacs"},
     {"icao": null, "facility": "JTAC_TASKING", "callsign": "Facet", "frequency_mhz": 249.000, "agency": "jtac"},
     {"icao": null, "facility": "JTAC_TERMINAL", "callsign": "Pointer", "frequency_mhz": 249.500, "agency": "jtac"}
