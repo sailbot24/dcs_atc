@@ -35,8 +35,9 @@
       font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
       font-size: 13px;
       display: grid;
-      grid-template-rows: auto auto 1fr;
+      grid-template-rows: auto auto minmax(0, 1fr);
       min-height: 100vh;
+      height: 100vh;
       /* Thin white outline on the black high-contrast chrome */
       box-shadow: inset 0 0 0 1px #fff;
     }
@@ -82,12 +83,31 @@
 
     .ptt-bar {
       display: grid;
-      grid-template-columns: auto 1fr;
-      gap: 0.85rem;
+      grid-template-columns: auto minmax(280px, 420px) 1fr;
+      gap: 0.75rem;
       align-items: center;
-      padding: 0.55rem 0.85rem;
+      padding: 0.45rem 0.85rem;
       border-bottom: 1px solid #1a1a1a;
       background: #050505;
+    }
+    .ptt-bar .com-pair { margin: 0; }
+    .ptt-bar .com-btn .com-freq { font-size: 16px; }
+    .ptt-bar .radio-live {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      min-width: 0;
+    }
+    .ptt-bar #radioSource {
+      margin: 0;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #666;
+    }
+    @media (max-width: 900px) {
+      .ptt-bar { grid-template-columns: auto 1fr; }
+      .ptt-bar .radio-live { grid-column: 1 / -1; }
     }
     .ptt-binds {
       display: flex;
@@ -276,7 +296,7 @@
       height: 100%;
     }
     @media (max-width: 900px) {
-      .map-body { grid-template-columns: 1fr; grid-template-rows: minmax(320px, 1fr) 240px; }
+      .map-body { grid-template-columns: 1fr; grid-template-rows: minmax(320px, 1fr) 220px; }
     }
     .map-freq-panel {
       border-left: 1px solid #1a1a1a;
@@ -290,6 +310,37 @@
       border-left-color: #2a5a3a;
       box-shadow: inset 2px 0 0 #7dffa0;
     }
+    .jtac-wrap {
+      display: grid;
+      grid-template-columns: minmax(280px, 380px) 1fr;
+      gap: 0;
+      min-height: calc(100vh - 140px);
+    }
+    @media (max-width: 1000px) { .jtac-wrap { grid-template-columns: 1fr; } }
+    .jtac-placeholder {
+      border: 1px dashed #333;
+      background: #070707;
+      padding: 0.85rem;
+      color: #777;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      min-height: 140px;
+    }
+    .jtac-placeholder strong { color: #bbb; letter-spacing: 0.08em; text-transform: uppercase; font-size: 10px; }
+    .module-card {
+      border: 1px solid #2a3a2a;
+      background: #0a120e;
+      padding: 0.55rem 0.65rem;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      color: #cfe8d6;
+      line-height: 1.4;
+    }
+    .module-card .muted { color: #6a8a72; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
+    .module-card .bad { color: var(--warn); }
+    .path-row { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem; align-items: center; }
+    .path-row input { margin: 0; }
     .map-freq-h {
       font-family: "IBM Plex Mono", monospace;
       font-size: 10px;
@@ -634,6 +685,7 @@
     <button class="tab active" data-tab="control" type="button">Control</button>
     <button class="tab" data-tab="map" type="button">Map</button>
     <button class="tab" data-tab="charts" type="button">Charts</button>
+    <button class="tab" data-tab="jtac" type="button">JTAC</button>
     <button class="tab" data-tab="settings" type="button">Settings</button>
   </div>
   <div class="status-strip" id="statusPill"><b>BOOT</b></div>
@@ -641,7 +693,22 @@
 
 <section class="ptt-bar">
   <button class="ptt-btn" id="ptt" type="button">Hold PTT</button>
-  <div class="ptt-meta" id="pttMeta">VOICE IDLE\nHold PTT or a COM bind (Settings) to transmit.</div>
+  <div class="com-pair" title="Active COM radios — visible on every tab">
+    <button type="button" id="com1Btn" class="com-btn active-com" title="Select COM1 for TX">
+      <span class="com-tag">COM 1</span>
+      <span class="com-role" id="com1Role">TX</span>
+      <span class="com-freq" id="radio1Disp">—</span>
+    </button>
+    <button type="button" id="com2Btn" class="com-btn" title="Select COM2 for TX">
+      <span class="com-tag">COM 2</span>
+      <span class="com-role" id="com2Role">STBY</span>
+      <span class="com-freq" id="radio2Disp">—</span>
+    </button>
+  </div>
+  <div class="radio-live">
+    <div id="radioSource">Waiting for jet radios</div>
+    <div class="ptt-meta" id="pttMeta">VOICE IDLE · Hold PTT or a COM bind (Settings)</div>
+  </div>
 </section>
 
 <section class="panel active" id="panel-control">
@@ -650,68 +717,36 @@
     <div class="sec">
       <div class="sec-h">Ownship / Session</div>
       <div class="sec-b">
-        <div class="jets" id="jets"></div>
+        <div class="module-card" id="moduleCard">
+          <div class="muted">Detected module</div>
+          <div id="moduleName">Waiting for jet…</div>
+          <div class="muted" id="moduleMeta" style="margin-top:0.25rem">Telemetry feeds aircraft type</div>
+        </div>
         <label>Callsign</label><input id="callsign" value="Colt 11" />
-        <label>DCS profile</label><input id="profile" value="DCS" />
-        <label class="chk"><input id="kneeboard" type="checkbox" checked /> Kneeboard live</label>
-        <button class="pri" id="applyCfg">Commit</button>
+        <button class="pri" id="applyCfg">Commit callsign</button>
         <button type="button" class="danger" id="resetSortie" style="margin-top:0.55rem;width:100%">
           Reset sortie history
         </button>
         <p style="margin:0.4rem 0 0;color:#666;font-size:10px;font-family:IBM Plex Mono,monospace;line-height:1.4">
-          Clears ATC / AWACS / JTAC phases after respawn or to retry. Keeps jet, radios, and telemetry.
+          Module comes from the jet. Voice / telemetry / paths live under Settings. JTAC tooling is on the JTAC tab.
         </p>
       </div>
     </div>
     <div class="sec">
-      <div class="sec-h">Voice stack</div>
+      <div class="sec-h">ATIS / tune</div>
       <div class="sec-b">
-        <div id="voiceBox">Loading…</div>
-        <label class="chk"><input id="asr" type="checkbox" /> Arm local ASR (Whisper)</label>
-        <label class="chk"><input id="tts" type="checkbox" /> Arm local TTS (Pocket)</label>
-        <p style="margin:0.45rem 0 0;color:#666;font-size:11px;font-family:IBM Plex Mono,monospace;line-height:1.4">
-          PTT auto-arms ASR/TTS on first press. Text TX still available below.
-        </p>
-      </div>
-    </div>
-    <div class="sec">
-      <div class="sec-h">Telemetry</div>
-      <div class="sec-b">
-        <div class="row2">
-          <button id="telStart">Listen :19090</button>
-          <button class="danger" id="telStop">Stop</button>
-        </div>
-        <button id="telReplay">Replay sample</button>
-        <div id="telStatus" style="margin-top:0.45rem;color:#888"></div>
-        <div style="margin-top:0.75rem;padding-top:0.65rem;border-top:1px solid #222">
-          <div id="bridgeStatus" style="color:#666;font-size:10px;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem">Bridge —</div>
-          <button type="button" id="installBridge" style="width:100%;opacity:0.85">Force reinstall Export bridge</button>
-        </div>
+        <div id="atisStrip" hidden style="margin:0 0 0.55rem;padding:0.4rem 0.55rem;border:1px solid #2a3a2a;background:#0c140c;color:#8fbf8f;font-size:11px;letter-spacing:0.05em;text-transform:uppercase"></div>
+        <label>Station list (reference)</label>
+        <select id="freq"></select>
+        <div id="stationLabel" style="margin-top:0.3rem;color:#888"></div>
       </div>
     </div>
   </section>
 
   <section class="col">
     <div class="sec">
-      <div class="sec-h">Radio</div>
+      <div class="sec-h">Transmit</div>
       <div class="sec-b">
-        <div class="com-pair">
-          <button type="button" id="com1Btn" class="com-btn active-com" title="Select COM1 for TX">
-            <span class="com-tag">COM 1</span>
-            <span class="com-role" id="com1Role">TX</span>
-            <span class="com-freq" id="radio1Disp">—</span>
-          </button>
-          <button type="button" id="com2Btn" class="com-btn" title="Select COM2 for TX">
-            <span class="com-tag">COM 2</span>
-            <span class="com-role" id="com2Role">STBY</span>
-            <span class="com-freq" id="radio2Disp">—</span>
-          </button>
-        </div>
-        <div id="radioSource" style="margin:0.15rem 0 0.45rem;color:#666;font-size:10px;letter-spacing:0.06em;text-transform:uppercase">Waiting for jet radios</div>
-        <div id="atisStrip" hidden style="margin:0.35rem 0 0.55rem;padding:0.4rem 0.55rem;border:1px solid #2a3a2a;background:#0c140c;color:#8fbf8f;font-size:11px;letter-spacing:0.05em;text-transform:uppercase"></div>
-        <label>Station list (reference)</label>
-        <select id="freq"></select>
-        <div id="stationLabel" style="margin-top:0.3rem;color:#888"></div>
         <label>Transmit (text) · active COM</label>
         <textarea id="tx" placeholder="Pointer, Colt 11, IP inbound"></textarea>
         <div class="quick" id="quick"></div>
@@ -724,6 +759,9 @@
       <div class="sec-h">Net log</div>
       <div class="sec-b"><div id="log">—</div></div>
     </div>
+  </section>
+
+  <section class="col">
     <div class="sec">
       <div class="sec-h">Diagnostics</div>
       <div class="sec-b">
@@ -736,40 +774,67 @@
       </div>
     </div>
   </section>
-
-  <section class="col">
-    <div class="sec">
-      <div class="sec-h">JTAC / DTC</div>
-      <div class="sec-b">
-        <label>Package</label><select id="pkg"></select>
-        <div id="pkgNotes" style="margin-top:0.3rem;color:#888"></div>
-        <label>Target</label><input id="tgtName" />
-        <div class="row2">
-          <div><label>Lat</label><input id="lat" type="number" step="0.0001" /></div>
-          <div><label>Lon</label><input id="lon" type="number" step="0.0001" /></div>
-        </div>
-        <label>Elev ft</label><input id="elev" type="number" />
-        <label class="chk"><input id="hold" type="checkbox" checked /> Include HA</label>
-        <label class="chk"><input id="bull" type="checkbox" /> Include bullseye</label>
-        <button id="gen">Generate</button>
-        <button class="pri" id="exp">Export</button>
-        <pre id="nine" style="margin:0.5rem 0 0;color:#888"></pre>
-        <table>
-          <thead><tr><th>#</th><th>Name</th><th>Role</th><th>Lat</th><th>Lon</th></tr></thead>
-          <tbody id="rows"></tbody>
-        </table>
-        <div id="exportStatus" style="margin-top:0.45rem;color:#888"></div>
-      </div>
-    </div>
-    <div class="sec">
-      <div class="sec-h">Kneeboard / cockpit</div>
-      <div class="sec-b">
-        <div id="kbInfo" style="color:#888"></div>
-        <ol id="cockpit"></ol>
-      </div>
-    </div>
-  </section>
 </main>
+</section>
+
+<section class="panel" id="panel-jtac">
+  <div class="jtac-wrap">
+    <div class="col" style="border-right:1px solid var(--line)">
+      <div class="sec">
+        <div class="sec-h">Package / target</div>
+        <div class="sec-b">
+          <div class="module-card" id="jtacDtcCard" style="margin-bottom:0.65rem">
+            <div class="muted">DTC / export</div>
+            <div id="jtacDtcStatus">Detect module for DTC availability</div>
+          </div>
+          <label>Package</label><select id="pkg"></select>
+          <div id="pkgNotes" style="margin-top:0.3rem;color:#888"></div>
+          <label>Target</label><input id="tgtName" />
+          <div class="row2">
+            <div><label>Lat</label><input id="lat" type="number" step="0.0001" /></div>
+            <div><label>Lon</label><input id="lon" type="number" step="0.0001" /></div>
+          </div>
+          <label>Elev ft</label><input id="elev" type="number" />
+          <label class="chk"><input id="hold" type="checkbox" checked /> Include HA</label>
+          <label class="chk"><input id="bull" type="checkbox" /> Include bullseye</label>
+          <button id="gen">Generate</button>
+          <button class="pri" id="exp">Export</button>
+          <pre id="nine" style="margin:0.5rem 0 0;color:#888"></pre>
+          <table>
+            <thead><tr><th>#</th><th>Name</th><th>Role</th><th>Lat</th><th>Lon</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <div id="exportStatus" style="margin-top:0.45rem;color:#888"></div>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="sec">
+        <div class="sec-h">Active targets</div>
+        <div class="sec-b">
+          <div class="jtac-placeholder" id="jtacActiveTargets">
+            <strong>Coming online</strong><br>
+            Live JTAC targets from observers / 9-lines will list here — mark, status, laser, and who owns the talk-on.
+          </div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-h">Tasking</div>
+        <div class="sec-b">
+          <div class="jtac-placeholder" id="jtacTasking">
+            <strong>Workspace</strong><br>
+            Check-in state, type of control, game plan, and push-to-talk history for the active CAS stack will land in this panel.
+          </div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-h">Cockpit loadout notes</div>
+        <div class="sec-b">
+          <ol id="cockpit"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
 </section>
 
 <section class="panel" id="panel-settings">
@@ -798,9 +863,52 @@
       </div>
     </div>
     <div class="sec">
-      <div class="sec-h">More settings</div>
+      <div class="sec-h">Voice stack</div>
       <div class="sec-b">
-        <p class="settings-note">Voice, discipline, and bridge options will land here.</p>
+        <div id="voiceBox">Loading…</div>
+        <label class="chk"><input id="asr" type="checkbox" /> Arm local ASR (Whisper)</label>
+        <label class="chk"><input id="tts" type="checkbox" /> Arm local TTS (Pocket)</label>
+        <p class="settings-note">PTT auto-arms ASR/TTS on first press. Text TX still available on Control.</p>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="sec-h">Telemetry / bridge</div>
+      <div class="sec-b">
+        <div class="row2">
+          <button id="telStart">Listen :19090</button>
+          <button class="danger" id="telStop">Stop</button>
+        </div>
+        <button id="telReplay">Replay sample</button>
+        <div id="telStatus" style="margin-top:0.45rem;color:#888"></div>
+        <div style="margin-top:0.75rem;padding-top:0.65rem;border-top:1px solid #222">
+          <div id="bridgeStatus" style="color:#666;font-size:10px;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.4rem">Bridge —</div>
+          <button type="button" id="installBridge" style="width:100%;opacity:0.85">Force reinstall Export bridge</button>
+        </div>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="sec-h">Paths</div>
+      <div class="sec-b">
+        <label>DCS profile folder name</label>
+        <input id="profile" value="DCS" />
+        <label>Native DTC export folder</label>
+        <div class="path-row">
+          <input id="dtcDir" type="text" spellcheck="false" placeholder="C:\Users\...\Saved Games\DCS\DTC" />
+          <button type="button" id="dtcDirBrowse" title="Browse for folder">Browse</button>
+        </div>
+        <input id="dtcDirPicker" type="file" webkitdirectory directory multiple hidden />
+        <p class="settings-note">Used for Hornet / Viper native .dtc cartridges. Leave blank to use the profile default.</p>
+        <label class="chk"><input id="kneeboard" type="checkbox" checked /> Kneeboard live</label>
+        <label>Kneeboard publish paths</label>
+        <div id="kbInfo" style="color:#888;font-family:IBM Plex Mono,monospace;font-size:11px;white-space:pre-wrap"></div>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="sec-h">Module override</div>
+      <div class="sec-b">
+        <p class="settings-note">Auto-detects from the jet when telemetry is live. Manual pick only if detection misses.</p>
+        <div class="jets" id="jets"></div>
+        <button class="pri" id="applyModule" style="margin-top:0.55rem">Apply module override</button>
       </div>
     </div>
   </div>
@@ -825,13 +933,6 @@
   </div>
   <div class="map-body">
     <div id="leafletMap"></div>
-    <aside class="map-freq-panel" aria-label="Airport frequencies">
-      <div class="map-freq-h">
-        <div>Frequencies <span id="mapFreqCount">click airport</span></div>
-        <button type="button" id="mapFreqClear" hidden>Show all</button>
-      </div>
-      <div id="mapFreqList"><div class="map-freq-hint">Click an airport on the map to see Ground / Tower / ATIS freqs.</div></div>
-    </aside>
   </div>
 </section>
 
@@ -848,13 +949,22 @@
     <aside class="chart-side">
       <h3>Active route</h3>
       <div class="route" id="chartRoute">—</div>
-      <h3>Frequencies</h3>
-      <div id="chartFreqs">—</div>
       <h3>Kneeboard</h3>
       <div id="chartKneeboard" style="color:#666;word-break:break-all">—</div>
     </aside>
   </div>
 </section>
+
+</div><!-- /.app-main -->
+
+<aside class="freq-rail map-freq-panel" aria-label="Airport frequencies">
+  <div class="map-freq-h">
+    <div>Frequencies <span id="mapFreqCount">click airport</span></div>
+    <button type="button" id="mapFreqClear" hidden>Clear</button>
+  </div>
+  <div id="mapFreqList"><div class="map-freq-hint">Open Map and click an airport, or pick a chart field — freqs stay here on every tab.</div></div>
+</aside>
+</div><!-- /.app-shell -->
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -934,11 +1044,11 @@ async function selectChart(icao){
   const route = (data.route_active || []).join(', ') || '—';
   document.getElementById('chartRoute').textContent =
     `RWY ${data.active_runway || '—'} via ${route}, hold short runway ${data.active_runway || '—'}`;
-  document.getElementById('chartFreqs').innerHTML = (data.frequencies||[]).map(f=>
-    `<div class="freq-row"><span>${f.facility}</span><b>${Number(f.frequency_mhz).toFixed(3)}</b></div>`
-  ).join('') || '—';
   document.getElementById('chartKneeboard').textContent =
     (data.kneeboard_paths||[]).slice(0,2).join('\n') || 'Kneeboard publish off / unavailable';
+  // Drive the global freq rail so freqs stay visible on every tab.
+  const name = data.name || (chartsIndex.find(c => c.icao === icao)?.name) || icao;
+  selectMapAirport(icao, name);
 }
 
 function renderJets(){
@@ -1056,7 +1166,7 @@ function renderMapFrequencies(){
 
   if (!selectedMapAirport) {
     if (countEl) countEl.textContent = 'click airport';
-    box.innerHTML = `<div class="map-freq-hint">Click an airport marker to list ATIS / Ground / Tower / Approach freqs for that field. Click a freq to tune the active COM.</div>`;
+    box.innerHTML = `<div class="map-freq-hint">This rail stays on every tab. Open Map and click an airport, or pick a Charts field — then tune a freq into the active COM.</div>`;
     return;
   }
 
@@ -1084,7 +1194,9 @@ function renderMapFrequencies(){
     btn.onclick = async () => {
       const f = Number(btn.dataset.mhz);
       if (!Number.isFinite(f)) return;
+      await unlockAtisAudio();
       const body = { active_radio: state?.active_radio || 1, freq_mhz: f };
+      armAtisImmediate(f);
       applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
     };
   });
@@ -1175,6 +1287,12 @@ async function setActiveRadio(n){
     body:JSON.stringify({active_radio:n})});
   applyState(st);
 }
+let atisImmediateOnce = false;
+let atisImmediateFreq = null;
+function armAtisImmediate(freq){
+  atisImmediateOnce = true;
+  atisImmediateFreq = Number.isFinite(Number(freq)) ? Number(freq) : null;
+}
 function applyState(st){
   state=st;
   document.getElementById('callsign').value=st.callsign;
@@ -1193,7 +1311,19 @@ function applyState(st){
   if(best) document.getElementById('freq').value=best.value;
   updateStation(); renderQuick();
   updateAtisStrip(st);
-  syncAtisListen(st);
+  // Only consume the immediate flag once state shows the armed ATIS freq —
+  // a concurrent /api/state poll must not clear it while configure is in flight.
+  const armed = atisImmediateOnce && atisImmediateFreq != null;
+  const imm = !!(
+    armed &&
+    st.atis && st.atis.tuned &&
+    Math.abs(Number(st.atis.freq_mhz) - Number(atisImmediateFreq)) < 0.001
+  );
+  if (imm) {
+    atisImmediateOnce = false;
+    atisImmediateFreq = null;
+  }
+  syncAtisListen(st, {immediate: imm});
   renderMapFrequencies();
   document.getElementById('statusPill').innerHTML =
     `<b>AC</b> ${st.aircraft.name} <b>CS</b> ${st.callsign} <b>COM${st.active_radio||1}</b> ${fmtMhz(st.freq_mhz)} <b>TEL</b> ${st.telemetry_mode} <b>TRK</b> ${st.tracks}`;
@@ -1761,10 +1891,23 @@ async function playReplyAudio(data){
   }
 }
 
-const ATIS_LOOP_MS = 50000;
+// Soft-loop only while parked on Information. Debounce so dialing past ATIS does not
+// start a broadcast; leave ATIS immediately stops audio. Browser autoplay needs a
+// prior gesture — unlock on click/key, and if play is blocked ask for a click.
+const ATIS_DEBOUNCE_MS = 1200;
+const ATIS_GAP_MS = 3500;
 let atisListenFreq = null;
+let atisArmedFreq = null;
+let atisDebounceTimer = null;
 let atisLoopTimer = null;
 let atisPlayBusy = false;
+let atisAudio = null;
+let atisObjectUrl = null;
+let atisGen = 0;
+let atisAudioUnlocked = false;
+let atisNeedsGesture = false;
+let atisPendingData = null;
+let atisSpeechActive = false;
 
 function updateAtisStrip(st){
   const el = document.getElementById('atisStrip');
@@ -1776,24 +1919,172 @@ function updateAtisStrip(st){
     return;
   }
   el.hidden = false;
-  el.textContent = `Listening ATIS · ${a.callsign || a.airport || 'Information'} · Info ${a.letter || '—'}`;
+  const tag = `${a.callsign || a.airport || 'Information'} · Info ${a.letter || '—'}`;
+  if (atisNeedsGesture) {
+    el.textContent = `ATIS ready · click this page to play · ${tag}`;
+    return;
+  }
+  if (atisListenFreq == null) {
+    el.textContent = `ATIS tuned · hold for listen · ${tag}`;
+    return;
+  }
+  el.textContent = `Listening ATIS · ${tag}`;
 }
 
-function stopAtisListen(){
-  atisListenFreq = null;
+function ensureAtisAudio(){
+  if (!atisAudio) atisAudio = new Audio();
+  return atisAudio;
+}
+
+async function unlockAtisAudio(){
+  const audio = ensureAtisAudio();
+  if (atisAudioUnlocked) {
+    if (atisNeedsGesture) resumeAtisAfterGesture();
+    return;
+  }
+  try {
+    // Tiny silent wav unlocks autoplay for later setTimeout plays on this element.
+    audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=';
+    await audio.play();
+    audio.pause();
+    audio.removeAttribute('src');
+    try { audio.load(); } catch(_) {}
+    atisAudioUnlocked = true;
+  } catch(_) {
+    atisAudioUnlocked = false;
+  }
+  if (atisNeedsGesture) resumeAtisAfterGesture();
+}
+
+function resumeAtisAfterGesture(){
+  if (!atisNeedsGesture || !atisListenFreq) return;
+  atisNeedsGesture = false;
+  updateAtisStrip(state);
+  if (atisPendingData) {
+    const data = atisPendingData;
+    atisPendingData = null;
+    const gen = atisGen;
+    playAtisPayload(data, gen).finally(() => {
+      if (gen === atisGen && atisListenFreq) scheduleAtisLoop();
+    });
+    return;
+  }
+  playAtisBroadcast();
+}
+
+document.addEventListener('pointerdown', () => { unlockAtisAudio(); }, {capture:true});
+document.addEventListener('keydown', () => { unlockAtisAudio(); }, {capture:true});
+
+function releaseAtisMedia(){
+  if (atisAudio) {
+    try { atisAudio.pause(); } catch(_) {}
+    try { atisAudio.removeAttribute('src'); atisAudio.load(); } catch(_) {}
+  }
+  if (atisObjectUrl) {
+    try { URL.revokeObjectURL(atisObjectUrl); } catch(_) {}
+    atisObjectUrl = null;
+  }
+}
+
+function stopAtisAudio(){
+  atisGen += 1;
+  atisNeedsGesture = false;
+  atisPendingData = null;
+  releaseAtisMedia();
+  // Only cancel browser TTS if ATIS owns it — do not kill Ground/Tower replies.
+  if (atisSpeechActive && 'speechSynthesis' in window) {
+    try { speechSynthesis.cancel(); } catch(_) {}
+  }
+  atisSpeechActive = false;
+}
+
+function clearAtisTimers(){
+  if (atisDebounceTimer) {
+    clearTimeout(atisDebounceTimer);
+    atisDebounceTimer = null;
+  }
   if (atisLoopTimer) {
     clearTimeout(atisLoopTimer);
     atisLoopTimer = null;
   }
 }
 
-function scheduleAtisLoop(){
-  if (atisLoopTimer) clearTimeout(atisLoopTimer);
-  atisLoopTimer = setTimeout(() => { playAtisBroadcast(false); }, ATIS_LOOP_MS);
+function stopAtisListen(){
+  atisListenFreq = null;
+  atisArmedFreq = null;
+  atisPlayBusy = false;
+  clearAtisTimers();
+  stopAtisAudio();
 }
 
-async function playAtisBroadcast(immediate){
+function scheduleAtisLoop(){
+  if (atisLoopTimer) clearTimeout(atisLoopTimer);
+  atisLoopTimer = setTimeout(() => { playAtisBroadcast(); }, ATIS_GAP_MS);
+}
+
+function wavPeak(bytes){
+  let peak = 0;
+  for (let i=44; i<Math.min(bytes.length, 44+4000); i+=2) {
+    const v = (bytes[i+1] << 8) | bytes[i];
+    const s = v > 32767 ? v - 65536 : v;
+    peak = Math.max(peak, Math.abs(s));
+  }
+  return peak;
+}
+
+function speakAtisText(spoken, gen){
+  return new Promise(res => {
+    if (!spoken || !('speechSynthesis' in window)) { res(false); return; }
+    const u = new SpeechSynthesisUtterance(spoken);
+    u.rate = 1.05; u.pitch = 0.9;
+    u.onend = () => { atisSpeechActive = false; res(gen === atisGen); };
+    u.onerror = () => { atisSpeechActive = false; res(false); };
+    atisSpeechActive = true;
+    speechSynthesis.speak(u);
+  });
+}
+
+async function playAtisPayload(data, gen){
+  if (!data || !data.audio_wav_b64) {
+    return speakAtisText(data && (data.reply || data.text), gen);
+  }
+  const bin = atob(data.audio_wav_b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  if (bytes.length < 1000 || wavPeak(bytes) <= 80) {
+    return speakAtisText(data.reply || data.text, gen);
+  }
+  if (gen !== atisGen) return false;
+  releaseAtisMedia();
+  const blob = new Blob([bytes], {type:'audio/wav'});
+  atisObjectUrl = URL.createObjectURL(blob);
+  const audio = ensureAtisAudio();
+  audio.src = atisObjectUrl;
+  try {
+    await audio.play();
+    atisAudioUnlocked = true;
+    atisNeedsGesture = false;
+    if (gen !== atisGen) { try { audio.pause(); } catch(_) {} return false; }
+    await new Promise(res => {
+      audio.onended = res;
+      audio.onerror = res;
+    });
+    return gen === atisGen;
+  } catch (err) {
+    // Autoplay blocked until a gesture — keep payload and ask the user to click.
+    atisPendingData = data;
+    atisNeedsGesture = true;
+    updateAtisStrip(state);
+    return false;
+  }
+}
+
+async function playAtisBroadcast(){
   if (!atisListenFreq) return;
+  if (atisNeedsGesture) {
+    updateAtisStrip(state);
+    return;
+  }
   if (typeof pttBusy !== 'undefined' && pttBusy) {
     scheduleAtisLoop();
     return;
@@ -1802,40 +2093,77 @@ async function playAtisBroadcast(immediate){
     scheduleAtisLoop();
     return;
   }
-  if (atisPlayBusy) return;
+  if (atisPlayBusy) {
+    scheduleAtisLoop();
+    return;
+  }
   atisPlayBusy = true;
   const freq = atisListenFreq;
+  const gen = atisGen;
+  let played = false;
   try {
     const data = await j(`/api/atis?freq_mhz=${encodeURIComponent(freq)}`);
+    if (gen !== atisGen) return;
     if (!atisListenFreq || Math.abs(Number(atisListenFreq) - Number(freq)) > 0.001) return;
     if (data.text) {
       const replyEl = document.getElementById('reply');
       if (replyEl) replyEl.textContent = data.text;
     }
-    await playReplyAudio(data);
+    played = await playAtisPayload(data, gen);
   } catch (_) {
-    /* leave strip; retry on loop */
+    /* leave strip; do not hammer /api/atis on failure */
+    played = false;
   } finally {
     atisPlayBusy = false;
-    if (atisListenFreq && Math.abs(Number(atisListenFreq) - Number(freq)) < 0.001) {
+    // Soft-loop only after a successful play. Autoplay-blocked waits for gesture.
+    if (played && gen === atisGen && atisListenFreq && Math.abs(Number(atisListenFreq) - Number(freq)) < 0.001) {
       scheduleAtisLoop();
     }
   }
 }
 
-function syncAtisListen(st){
+function armAtisDebounce(freq, immediate){
+  clearAtisTimers();
+  atisListenFreq = null;
+  atisArmedFreq = freq;
+  atisPlayBusy = false;
+  atisNeedsGesture = false;
+  atisPendingData = null;
+  updateAtisStrip(state);
+  const start = () => {
+    atisDebounceTimer = null;
+    if (atisArmedFreq == null || Math.abs(Number(atisArmedFreq) - freq) > 0.001) return;
+    atisListenFreq = freq;
+    updateAtisStrip(state);
+    playAtisBroadcast();
+  };
+  if (immediate) {
+    start();
+    return;
+  }
+  atisDebounceTimer = setTimeout(start, ATIS_DEBOUNCE_MS);
+}
+
+function syncAtisListen(st, opts){
+  const immediate = !!(opts && opts.immediate);
   const a = st && st.atis;
   if (!a || !a.tuned) {
     stopAtisListen();
+    updateAtisStrip(st);
     return;
   }
   const freq = Number(a.freq_mhz);
   if (atisListenFreq != null && Math.abs(Number(atisListenFreq) - freq) < 0.001) {
+    updateAtisStrip(st);
     return; // already looping this ATIS
   }
-  stopAtisListen();
-  atisListenFreq = freq;
-  playAtisBroadcast(true);
+  if (!immediate && atisArmedFreq != null && Math.abs(Number(atisArmedFreq) - freq) < 0.001 && atisDebounceTimer) {
+    updateAtisStrip(st);
+    return; // debounce already running
+  }
+  // New / recovered tune — only kill audio when switching away from an active listen
+  if (atisListenFreq != null) stopAtisAudio();
+  armAtisDebounce(freq, immediate);
 }
 
 const pttEl = document.getElementById('ptt');
@@ -2099,13 +2427,19 @@ document.getElementById('freq').addEventListener('change', async ()=>{
   // Station list is a manual tune of the active COM when jet isn't feeding, or override.
   const f = Number(document.getElementById('freq').value);
   if (!Number.isFinite(f)) return;
+  await unlockAtisAudio();
   const body = { active_radio: state?.active_radio || 1, freq_mhz: f };
+  armAtisImmediate(f);
   applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
 });
 document.getElementById('send').onclick=sendTx;
 document.getElementById('gen').onclick=generate;
 document.getElementById('exp').onclick=exportPkg;
-document.getElementById('telStart').onclick=async()=>{ applyState(await j('/api/telemetry/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({port:19090})})); refreshMap(); };
+document.getElementById('telStart').onclick=async()=>{
+  await unlockAtisAudio();
+  applyState(await j('/api/telemetry/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({port:19090})}));
+  refreshMap();
+};
 document.getElementById('telStop').onclick=async()=>{ applyState(await j('/api/telemetry/stop',{method:'POST'})); refreshMap(); };
 document.getElementById('telReplay').onclick=async()=>{ applyState(await j('/api/telemetry/replay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})})); refreshMap(); };
 document.getElementById('installBridge').onclick=async()=>{

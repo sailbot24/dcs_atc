@@ -10,7 +10,7 @@ from app.logging_config import get_logger, log_path, setup_logging, tail_log
 from app.platform import Platform
 from bridge.ingest import TelemetryIngest
 from bridge.install import BRIDGE_VERSION, ensure_all_bridges, install_bridge
-from data.loader import load_theater
+from data.loader import load_theater, safe_icao, safe_theater_name
 from data.packages import load_packages
 from dtc.aircraft import get_aircraft
 from dtc.export import export_package, write_to_saved_games
@@ -37,6 +37,8 @@ class ControlSession:
         self.theater = "caucasus"
         self.callsign = "Colt 11"
         self.aircraft_id = "A-10C_2"
+        self.aircraft_detected: str | None = None  # last TypeName / radios aircraft from jet
+        self.dtc_dir: str | None = None  # optional override for native DTC export folder
         self.profile = "DCS"
         self.freq_mhz = 249.5
         self.radio1_mhz: float | None = None
@@ -135,6 +137,32 @@ class ControlSession:
         if active is not None:
             self.freq_mhz = active
             p.set_tuned_freq(active)
+        self._sync_aircraft_from_world()
+
+    def _sync_aircraft_from_world(self) -> None:
+        """Auto-select catalog module from live TypeName / cockpit radio sample."""
+        from dtc.aircraft import resolve_aircraft_id
+
+        p = self.platform
+        if p is None:
+            return
+        raw = None
+        own = p.world.ownship
+        if own is not None and own.type_name:
+            raw = own.type_name
+        radios = p.world.radios or {}
+        if not raw:
+            raw = radios.get("aircraft")
+        if not raw:
+            return
+        resolved = resolve_aircraft_id(str(raw))
+        self.aircraft_detected = str(raw)
+        if not resolved or resolved == self.aircraft_id:
+            return
+        self.aircraft_id = resolved
+        if self.platform is not None:
+            self.platform.set_aircraft(resolved, profile=self.profile)
+            write_cockpit_hint(resolved, profile=self.profile)
 
     def active_freq_mhz(self) -> float:
         self._sync_radios_from_world()
@@ -148,15 +176,23 @@ class ControlSession:
         with self.lock:
             p = self._ensure_platform()
             self._sync_radios_from_world()
+            from dtc.aircraft import supports_native_dtc
+            from dtc.export import default_dtc_dir
+
             jet = get_aircraft(self.aircraft_id) or {"id": self.aircraft_id, "name": self.aircraft_id}
             freq = self.active_freq_mhz()
             station = p.router.station_for_freq(freq)
             own = p.world.ownship
             kb_paths = [str(x) for x in (p.kneeboard.last_paths or [])]
+            dtc_path = self.dtc_dir or str(default_dtc_dir(self.profile))
             return {
                 "theater": self.theater,
                 "callsign": self.callsign,
                 "aircraft": jet,
+                "aircraft_detected": self.aircraft_detected,
+                "aircraft_auto": bool(self.aircraft_detected),
+                "supports_native_dtc": supports_native_dtc(jet if isinstance(jet, dict) else None),
+                "dtc_dir": dtc_path,
                 "profile": self.profile,
                 "freq_mhz": freq,
                 "radio1_mhz": self.radio1_mhz,
@@ -195,6 +231,7 @@ class ControlSession:
                     "alt_ft": own.alt_ft,
                     "heading_deg": own.heading_deg,
                     "on_ground": own.on_ground,
+                    "type_name": own.type_name,
                     "radio1_mhz": own.radio1_mhz,
                     "radio2_mhz": own.radio2_mhz,
                 },
@@ -368,12 +405,14 @@ class ControlSession:
         with self.lock:
             restart = False
             if "theater" in req and req["theater"] != self.theater:
-                self.theater = str(req["theater"])
+                self.theater = safe_theater_name(str(req["theater"]))
                 restart = True
             if "callsign" in req:
                 self.callsign = str(req["callsign"])
             if "profile" in req:
-                new_profile = str(req["profile"])
+                from bridge.install import safe_profile_name
+
+                new_profile = safe_profile_name(str(req["profile"]))
                 if new_profile != self.profile:
                     self.profile = new_profile
                     self._ensure_bridge()
@@ -381,6 +420,12 @@ class ControlSession:
                 self.kneeboard = bool(req["kneeboard"])
             if "aircraft" in req:
                 self.aircraft_id = str(req["aircraft"])
+            if "dtc_dir" in req:
+                raw_dir = req["dtc_dir"]
+                if raw_dir is None or str(raw_dir).strip() == "":
+                    self.dtc_dir = None
+                else:
+                    self.dtc_dir = str(Path(str(raw_dir)).expanduser())
             if "discipline" in req and req["discipline"] is not None:
                 self.discipline = RadioDiscipline.from_value(str(req["discipline"]))
                 if self.platform is not None:
@@ -466,19 +511,26 @@ class ControlSession:
             )
         return {"theater": self.theater, "charts": items}
 
-    def chart_for_icao(self, icao: str) -> dict[str, Any] | None:
+    def chart_for_icao(self, icao: str, *, publish_kneeboard: bool = False) -> dict[str, Any] | None:
         from charts.taxi_render import render_taxi_svg, theater_charts_dir
 
         p = self._ensure_platform()
-        key = str(icao or "").upper()
+        key = safe_icao(icao)
+        if key is None:
+            return None
         nets = (p.theater.get("taxi_networks") or {}).get("airports") or {}
         net = nets.get(key)
         if not net:
             return None
-        svg_path = theater_charts_dir(self.theater) / f"{key}.svg"
+        charts_root = theater_charts_dir(self.theater).resolve()
+        svg_path = (charts_root / f"{key}.svg").resolve()
+        if not svg_path.is_relative_to(charts_root):
+            return None
         svg = svg_path.read_text(encoding="utf-8") if svg_path.exists() else render_taxi_svg(net)
-        # Ensure kneeboard has this chart when viewed
-        paths = p.publish_taxi_for_icao(key)
+        # Kneeboard publish is opt-in — avoid writing Saved Games on every chart GET
+        paths: list = []
+        if publish_kneeboard:
+            paths = p.publish_taxi_for_icao(key)
         freqs = [
             {
                 "facility": s.facility,
@@ -771,6 +823,7 @@ class ControlSession:
             files,
             profile=self.profile,
             also_local=Path("exports"),
+            dtc_dir=Path(self.dtc_dir) if self.dtc_dir else None,
         )
         self._log("export", f"Wrote {len(written)} files for {self.aircraft_id}")
         return {"written": [str(p) for p in written], "files": list(files.keys()), "meta": meta}
@@ -778,6 +831,9 @@ class ControlSession:
     def start_telemetry(self, port: int = 19090) -> dict[str, Any]:
         with self.lock:
             p = self._ensure_platform()
+            listen_port = int(port)
+            if listen_port < 1024 or listen_port > 65535:
+                raise ValueError(f"telemetry port out of range: {port}")
             if self.ingest:
                 self.ingest.stop()
             def _on_frame(frame):
@@ -795,10 +851,10 @@ class ControlSession:
                         None if o is None else o.radio2_mhz,
                     )
 
-            self.ingest = TelemetryIngest(port=port, on_frame=_on_frame)
+            self.ingest = TelemetryIngest(port=listen_port, on_frame=_on_frame)
             self.ingest.start()
             self.telemetry_mode = "listening"
-            self._log("telemetry", f"Listening UDP :{port}")
+            self._log("telemetry", f"Listening UDP :{listen_port}")
             return self.snapshot()
 
     def stop_telemetry(self) -> dict[str, Any]:
@@ -813,11 +869,29 @@ class ControlSession:
     def replay_telemetry(self, path: str) -> dict[str, Any]:
         with self.lock:
             p = self._ensure_platform()
+            safe = self._safe_replay_path(path)
             ingest = TelemetryIngest(on_frame=p.world.apply_frame)
-            frames = list(ingest.replay_file(path, realtime=False))
+            frames = list(ingest.replay_file(safe, realtime=False))
             self.telemetry_mode = "idle"
-            self._log("telemetry", f"Replayed {len(frames)} frames from {path}")
+            self._log("telemetry", f"Replayed {len(frames)} frames from {safe}")
             return self.snapshot()
+
+    @staticmethod
+    def _safe_replay_path(path: str | Path) -> Path:
+        """Only allow JSONL replay files under the repo data/ tree."""
+        data_root = (Path(__file__).resolve().parent.parent / "data").resolve()
+        candidate = Path(path)
+        if not candidate.is_absolute():
+            candidate = (Path.cwd() / candidate).resolve()
+        else:
+            candidate = candidate.resolve()
+        if not candidate.is_relative_to(data_root):
+            raise ValueError("replay path must be under the project data/ directory")
+        if candidate.suffix.lower() not in {".jsonl", ".json"}:
+            raise ValueError("replay path must be a .jsonl or .json file")
+        if not candidate.is_file():
+            raise FileNotFoundError(f"missing replay file: {path}")
+        return candidate
 
     def install_dcs_bridge(self) -> dict[str, Any]:
         written = install_bridge(profile=self.profile)

@@ -15,11 +15,15 @@ HEIGHT = 1536
 
 
 def theater_charts_dir(theater: str = "caucasus") -> Path:
-    return Path(__file__).resolve().parent.parent / "data" / "theaters" / theater / "charts"
+    from data.loader import theater_path
+
+    return theater_path(theater) / "charts"
 
 
 def taxi_networks_path(theater: str = "caucasus") -> Path:
-    return Path(__file__).resolve().parent.parent / "data" / "theaters" / theater / "taxi_networks.json"
+    from data.loader import theater_path
+
+    return theater_path(theater) / "taxi_networks.json"
 
 
 def load_taxi_networks(theater: str = "caucasus") -> dict[str, Any]:
@@ -29,7 +33,12 @@ def load_taxi_networks(theater: str = "caucasus") -> dict[str, Any]:
 
 
 def taxi_chart_filename(icao: str) -> str:
-    return f"02_DCS-ATC_TAXI_{icao.upper()}.png"
+    from data.loader import safe_icao
+
+    key = safe_icao(icao)
+    if key is None:
+        raise ValueError(f"invalid ICAO for taxi chart: {icao!r}")
+    return f"02_DCS-ATC_TAXI_{key}.png"
 
 
 def _font(size: int, bold: bool = False) -> ImageFont.ImageFont:

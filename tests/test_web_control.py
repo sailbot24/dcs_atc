@@ -25,6 +25,14 @@ def test_web_dashboard_and_radio():
     assert "COM1 PTT" in r.text
     assert "COM2 PTT" in r.text
     assert 'id="atisStrip"' in r.text
+    assert "ATIS_DEBOUNCE_MS" in r.text
+    assert "stopAtisAudio" in r.text
+    assert "ATIS_GAP_MS" in r.text
+    assert "unlockAtisAudio" in r.text
+    assert "atisNeedsGesture" in r.text
+    assert "atisImmediateOnce" in r.text
+    assert "armAtisImmediate" in r.text
+    assert "atisImmediateFreq" in r.text
     assert 'data-tab="charts"' in r.text
     assert 'id="chartSvgHost"' in r.text
     assert 'id="radio1Disp"' in r.text
@@ -53,7 +61,9 @@ def test_web_dashboard_and_radio():
     assert any(abs(float(s["frequency_mhz"]) - 131.0) < 0.001 for s in map_body["stations"])
     assert 'id="mapFreqList"' in r.text
     assert 'id="mapFreqClear"' in r.text
-    assert "Click an airport marker" in r.text
+    assert "freq-rail" in r.text
+    assert "app-shell" in r.text
+    assert "stays on every tab" in r.text
     assert "selectMapAirport" in r.text
     assert "airportsWithFrequencies" in r.text
     assert "bindAirportMarker" in r.text

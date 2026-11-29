@@ -32,6 +32,7 @@ class ConfigureBody(BaseModel):
     asr_enabled: bool | None = None
     tts_enabled: bool | None = None
     discipline: str | None = None
+    dtc_dir: str | None = None
 
 
 class TransmitBody(BaseModel):
@@ -93,8 +94,8 @@ def api_charts() -> dict[str, Any]:
 
 
 @app.get("/api/charts/{icao}")
-def api_chart(icao: str) -> dict[str, Any]:
-    payload = SESSION.chart_for_icao(icao)
+def api_chart(icao: str, publish: bool = False) -> dict[str, Any]:
+    payload = SESSION.chart_for_icao(icao, publish_kneeboard=bool(publish))
     if payload is None:
         raise HTTPException(404, f"no taxi chart for {icao}")
     return payload
@@ -128,7 +129,10 @@ async def api_map_stream() -> StreamingResponse:
 
 @app.post("/api/configure")
 def api_configure(body: ConfigureBody) -> dict[str, Any]:
-    return SESSION.configure(body.model_dump(exclude_none=True))
+    try:
+        return SESSION.configure(body.model_dump(exclude_none=True))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.post("/api/radio")
@@ -146,6 +150,9 @@ async def api_radio_audio(
     raw = await audio.read()
     if not raw:
         raise HTTPException(400, "empty audio")
+    # Cap PTT upload (~30s mono 16-bit 16kHz WAV ≈ 1MB; allow headroom)
+    if len(raw) > 4_000_000:
+        raise HTTPException(413, "audio upload too large")
     try:
         pcm, sr = wav_bytes_to_float(raw)
     except Exception as exc:  # noqa: BLE001
@@ -168,7 +175,10 @@ def api_export(body: PackageBody) -> dict[str, Any]:
 
 @app.post("/api/telemetry/start")
 def api_telemetry_start(body: TelemetryStartBody) -> dict[str, Any]:
-    return SESSION.start_telemetry(port=body.port)
+    try:
+        return SESSION.start_telemetry(port=body.port)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.post("/api/telemetry/stop")
@@ -178,10 +188,12 @@ def api_telemetry_stop() -> dict[str, Any]:
 
 @app.post("/api/telemetry/replay")
 def api_telemetry_replay(body: ReplayBody) -> dict[str, Any]:
-    path = Path(body.path)
-    if not path.exists():
-        raise HTTPException(404, f"missing replay file: {body.path}")
-    return SESSION.replay_telemetry(str(path))
+    try:
+        return SESSION.replay_telemetry(body.path)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.post("/api/bridge/install")

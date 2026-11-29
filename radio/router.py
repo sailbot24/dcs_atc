@@ -60,15 +60,17 @@ class RadioRouter:
         if freq is None and world.ownship:
             freq = world.ownship.freq_mhz
         station = self.station_for_freq(freq)
-        if station is None and self.stations:
-            # Default to first Ground/ATIS-like station for Solo text CLI
+        # Only fall back when no freq was provided (text CLI without tune).
+        # A tuned-but-unmatched COM must not silently become Batumi Ground.
+        if station is None and freq is None and self.stations:
             station = next((s for s in self.stations if s.facility == "GROUND"), self.stations[0])
 
         if station is None:
+            mhz = f"{float(freq):.3f}" if freq is not None else "this frequency"
             return RadioMessage(
                 facility="RADIO",
                 callsign=self.pilot_callsign,
-                text=f"{self.pilot_callsign}, no station on frequency.",
+                text=f"{self.pilot_callsign}, no station on {mhz}.",
             )
 
         handler = self._handlers.get(station.agency)

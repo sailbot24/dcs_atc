@@ -258,8 +258,21 @@ def export_package(
 
 
 def default_dtc_dir(profile: str = "DCS") -> Path:
+    from bridge.install import safe_profile_name
+
     home = Path(os.environ.get("USERPROFILE") or Path.home())
-    return home / "Saved Games" / profile / "DTC"
+    sg = (home / "Saved Games").resolve()
+    root = (sg / safe_profile_name(profile) / "DTC").resolve()
+    if not root.is_relative_to(sg):
+        raise ValueError(f"DTC path escapes Saved Games: {profile!r}")
+    return root
+
+
+def _safe_export_filename(name: str) -> str:
+    base = Path(str(name)).name  # drop any directory components
+    if not base or base in {".", ".."} or ".." in base:
+        raise ValueError(f"invalid export filename: {name!r}")
+    return base
 
 
 def write_to_saved_games(
@@ -267,15 +280,21 @@ def write_to_saved_games(
     *,
     profile: str = "DCS",
     also_local: Path | None = None,
+    dtc_dir: Path | None = None,
 ) -> list[Path]:
-    out_dirs = [default_dtc_dir(profile)]
+    primary = Path(dtc_dir).expanduser().resolve() if dtc_dir else default_dtc_dir(profile)
+    out_dirs = [primary]
     if also_local is not None:
-        out_dirs.append(also_local)
+        out_dirs.append(Path(also_local).resolve())
     written: list[Path] = []
     for folder in out_dirs:
         folder.mkdir(parents=True, exist_ok=True)
+        folder_res = folder.resolve()
         for name, body in files.items():
-            path = folder / name
+            safe_name = _safe_export_filename(name)
+            path = (folder_res / safe_name).resolve()
+            if not path.is_relative_to(folder_res):
+                raise ValueError(f"export path escapes folder: {name!r}")
             tmp = path.with_suffix(path.suffix + ".tmp")
             tmp.write_text(body, encoding="utf-8")
             os.replace(tmp, path)

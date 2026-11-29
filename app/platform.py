@@ -253,11 +253,16 @@ class Platform:
         icao = self.kneeboard.last_taxi_icao or "UGSB"
         self.publish_taxi_for_icao(icao)
 
-    def publish_taxi_for_icao(self, icao: str | None) -> list:
-        if not icao or not self.kneeboard.enabled:
+    def publish_taxi_for_icao(self, icao: str | None, *, force: bool = False) -> list:
+        from data.loader import safe_icao
+
+        key = safe_icao(icao)
+        if not key or not self.kneeboard.enabled:
             return []
+        if not force and self.kneeboard.last_taxi_icao == key and self.kneeboard.last_taxi_paths:
+            return list(self.kneeboard.last_taxi_paths)
         nets = (self.theater.get("taxi_networks") or {}).get("airports") or {}
-        net = nets.get(icao)
+        net = nets.get(key)
         if not net:
             return []
         return self.kneeboard.publish_taxi_chart(net)

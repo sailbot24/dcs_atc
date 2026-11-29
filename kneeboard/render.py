@@ -203,8 +203,21 @@ def _footer(draw: ImageDraw.ImageDraw, font: ImageFont.ImageFont, color: tuple[i
 
 
 def default_kneeboard_root(profile: str = "DCS") -> Path:
+    from bridge.install import safe_profile_name
+
     home = Path(os.environ.get("USERPROFILE") or Path.home())
-    return home / "Saved Games" / profile / "Kneeboard"
+    sg = (home / "Saved Games").resolve()
+    root = (sg / safe_profile_name(profile) / "Kneeboard").resolve()
+    if not root.is_relative_to(sg):
+        raise ValueError(f"kneeboard path escapes Saved Games: {profile!r}")
+    return root
+
+
+def _safe_kneeboard_filename(filename: str) -> str:
+    base = Path(str(filename)).name
+    if not base.lower().endswith(".png") or base in {".", ".."} or ".." in base:
+        raise ValueError(f"invalid kneeboard filename: {filename!r}")
+    return base
 
 
 def write_kneeboard_image(
@@ -217,16 +230,23 @@ def write_kneeboard_image(
 ) -> list[Path]:
     """Write a ready PNG into global + aircraft Kneeboard folders."""
     root = default_kneeboard_root(profile)
+    safe_name = _safe_kneeboard_filename(filename)
     targets = [root]
     for folder in KNEEBOARD_FOLDERS.get(aircraft_id, [aircraft_id] if aircraft_id else []):
-        targets.append(root / folder)
+        # Aircraft subfolder is a single path segment only
+        seg = Path(str(folder)).name
+        if seg and seg not in {".", ".."}:
+            targets.append(root / seg)
     if also_local is not None:
-        targets.append(also_local)
+        targets.append(Path(also_local).resolve())
 
     written: list[Path] = []
     for folder in targets:
         folder.mkdir(parents=True, exist_ok=True)
-        path = folder / filename
+        folder_res = folder.resolve()
+        path = (folder_res / safe_name).resolve()
+        if not path.is_relative_to(folder_res):
+            raise ValueError(f"kneeboard path escapes folder: {filename!r}")
         tmp = path.with_suffix(path.suffix + ".tmp")
         img.save(tmp, format="PNG", optimize=True)
         os.replace(tmp, path)

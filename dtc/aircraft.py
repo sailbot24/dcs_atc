@@ -102,3 +102,42 @@ def get_aircraft(aircraft_id: str) -> dict[str, Any] | None:
 
 def list_aircraft() -> list[dict[str, Any]]:
     return list(AIRCRAFT_CATALOG)
+
+
+def supports_native_dtc(aircraft: dict[str, Any] | None) -> bool:
+    if not aircraft:
+        return False
+    exports = aircraft.get("exports") or []
+    return "dtc" in exports or str(aircraft.get("load_method") or "") == "dtc"
+
+
+def resolve_aircraft_id(raw: str | None) -> str | None:
+    """Map a DCS TypeName / unit type string onto a catalog id."""
+    if not raw:
+        return None
+    text = str(raw).strip()
+    if not text:
+        return None
+    if get_aircraft(text):
+        return text
+    # Common aliases
+    aliases = {
+        "A-10C": A10,
+        "A-10CII": A10,
+        "A-10C_2": A10,
+        "F-16C": VIPER,
+        "F-16C_50": VIPER,
+        "FA-18C_hornet": HORNET,
+        "F/A-18C": HORNET,
+    }
+    if text in aliases:
+        return aliases[text]
+    upper = text.upper()
+    for a in AIRCRAFT_CATALOG:
+        aid = str(a["id"])
+        name = str(a.get("name") or "")
+        if aid.upper() == upper or upper in aid.upper() or aid.upper() in upper:
+            return aid
+        if name and (upper in name.upper() or name.upper() in upper):
+            return aid
+    return None
