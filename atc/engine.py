@@ -5,6 +5,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from atc.taxi_graph import TaxiNetwork
 from radio.contracts import Clearance, Intent, IntentName, RadioMessage
 from radio.discipline import RadioDiscipline
 from radio.facts import RadioFacts
@@ -114,6 +115,7 @@ class ATCEngine:
         taxi_out: list[str] | None = None,
         taxi_in: list[str] | None = None,
         taxi_routes: dict[str, list[str]] | None = None,
+        taxi_network: dict[str, Any] | None = None,
         runway_headings: dict[str, float] | None = None,
         wind: str = "130 at 6",
         qnh: str = "2992",
@@ -135,6 +137,12 @@ class ATCEngine:
         self.qnh = qnh
         self.taxi_routes = dict(taxi_routes or {})
         self.runway_headings = dict(runway_headings or {})
+        self.taxi_net: TaxiNetwork | None = None
+        if taxi_network:
+            try:
+                self.taxi_net = TaxiNetwork.from_airport_dict(taxi_network)
+            except (TypeError, ValueError, KeyError):
+                self.taxi_net = None
         self.taxi_out = list(
             taxi_out
             or self.taxi_routes.get(f"to_runway_{active_runway}")
@@ -217,7 +225,31 @@ class ATCEngine:
             )
         return self.states[callsign]
 
+    def set_active_runway(self, runway: str) -> None:
+        """Bind ATIS / departure runway; existing pilots keep phase, refresh route on next taxi."""
+        rw = str(runway or "").strip()
+        if not rw:
+            return
+        self.active_runway = rw
+        graph_route = self._graph_route(rw)
+        if graph_route:
+            self.taxi_out = list(graph_route)
+        elif f"to_runway_{rw}" in self.taxi_routes:
+            self.taxi_out = list(self.taxi_routes[f"to_runway_{rw}"])
+
+    def _graph_route(self, runway: str, *, start: str | None = None) -> list[str] | None:
+        if self.taxi_net is None:
+            return None
+        routed = self.taxi_net.route_to_hold_short(runway, start=start)
+        if routed is None:
+            return None
+        names = routed.as_route_list()
+        return names if names else None
+
     def _route_for_runway(self, runway: str) -> list[str]:
+        graph = self._graph_route(runway)
+        if graph:
+            return graph
         key = f"to_runway_{runway}"
         if key in self.taxi_routes:
             return list(self.taxi_routes[key])
@@ -435,6 +467,8 @@ class ATCEngine:
             "push",
             "taxi",
         }:
+            # ATIS departure runway is authoritative for outbound taxi.
+            st.runway = self.active_runway
             route = self._route_for_runway(st.runway)
             st.taxi_route = list(route)
             nxt = self._next_handoff("GROUND")
