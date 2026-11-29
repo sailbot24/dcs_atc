@@ -127,6 +127,16 @@ class IntentParser:
             name = IntentName.REQUEST_TAXI_PARKING
         elif any(k in lower for k in ("runway vacated", "clear of runway", "vacated", "off the runway")):
             name = IntentName.RUNWAY_VACATED
+        elif any(
+            k in lower
+            for k in (
+                "request cross",
+                "cross runway",
+                "crossing runway",
+                "to cross runway",
+            )
+        ):
+            name = IntentName.REQUEST_CROSS
         elif any(k in lower for k in ("line up and wait", "line up", "position and hold", "lining up")):
             name = IntentName.LINE_UP
         elif any(

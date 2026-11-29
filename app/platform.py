@@ -86,6 +86,7 @@ class Platform:
             headings = {
                 str(r["id"]): float(r.get("heading") or 0.0) for r in (a.get("runways") or []) if r.get("id")
             }
+            runway_ids = [str(r["id"]) for r in (a.get("runways") or []) if r.get("id")]
             dep_name, dep_freq = None, None
             tower_name, tower_freq = None, None
             for s in stations:
@@ -105,6 +106,7 @@ class Platform:
                 taxi_in=list(taxi_in),
                 taxi_routes=taxi_routes,
                 taxi_network=net or None,
+                runway_ids=runway_ids,
                 runway_headings=headings,
                 wind=f"{int(a.get('runways', [{}])[0].get('heading', 130))} at 6",
                 tower_name=tower_name,
