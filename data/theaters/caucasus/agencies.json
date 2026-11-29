@@ -1,4 +1,8 @@
 {
+  "center": {
+    "callsign": "Caucasus Center",
+    "frequency_mhz": 127.5
+  },
   "awacs": {
     "callsign": "Overlord",
     "frequency_mhz": 251.0,

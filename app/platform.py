@@ -12,6 +12,7 @@ from ifr.planner import IFREngine, IFRPlanner
 from jtac.engine import JTACEngine
 from kneeboard.publisher import KneeboardPublisher
 from radio.discipline import RadioDiscipline
+from radio import strip as flight_strip
 from radio.router import RadioRouter, Station
 from speech.asr import LocalASR
 from speech.pipeline import SpeechPipeline
@@ -111,6 +112,7 @@ class Platform:
                 dep_freq=dep_freq,
                 awacs_name=awacs_name,
                 awacs_freq=awacs_freq,
+                stations=stations,
                 discipline=self.discipline,
             )
 
@@ -122,6 +124,7 @@ class Platform:
             default_origin="UGSB",
             stations=stations,
             airport_meta=airport_meta,
+            discipline=self.discipline,
         )
         jt = agencies["jtac"]
         jtac_freq = None
@@ -142,6 +145,8 @@ class Platform:
             jtac_callsign=jt.get("terminal_callsign", "Pointer"),
             jtac_freq_mhz=float(jtac_freq or 138.05),
             aircraft_id=aircraft_id,
+            stations=stations,
+            recovery_icao="UGSB",
             discipline=self.discipline,
         )
 
@@ -179,14 +184,30 @@ class Platform:
             self.publish_taxi_for_icao("UGSB")
 
         def atc_handler(intent, world, station):
+            cs = intent.callsign or callsign
+            decision = flight_strip.validate_station(world, station, self.discipline)
+            if decision in {
+                flight_strip.StripDecision.BLOCK_WRONG_AIRPORT,
+                flight_strip.StripDecision.BLOCK_SKIP,
+            }:
+                return flight_strip.redirect_message(
+                    cs,
+                    station,
+                    world,
+                    stations=stations,
+                    reason=decision,
+                )
             icao = station.airport_icao or "UGSB"
             engine = self.atc_by_icao.get(icao) or self.atc
-            st = engine._state(intent.callsign or callsign)
+            st = engine._state(cs)
             if not st.taxi_route:
                 st.taxi_route = list(engine.taxi_out)
             if not st.parking_route:
                 st.parking_route = list(engine.taxi_in)
-            return engine.handle(intent, world, station)
+            msg = engine.handle(intent, world, station)
+            if msg is not None:
+                flight_strip.bind_contact(world, station)
+            return msg
 
         self.router.register_handler("atc", atc_handler)
         self.router.register_handler("ifr", self.ifr.handle)
@@ -220,6 +241,7 @@ class Platform:
         self.discipline = RadioDiscipline.from_value(mode)
         for eng in self.atc_by_icao.values():
             eng.discipline = self.discipline
+        self.ifr.discipline = self.discipline
         self.awacs.discipline = self.discipline
         self.awacs.aircraft_id = getattr(self.kneeboard, "aircraft_id", self.awacs.aircraft_id)
         self.configure_speech()

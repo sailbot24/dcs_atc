@@ -93,6 +93,13 @@ class WorldState:
         self.updated_at: float = 0.0
         self.payload: dict[str, Any] = {}
         self.active_cas_site: Any = None
+        # Soft civil|tactical lane for handoff suggestions; never gates TX.
+        self.control_lane: str | None = None
+        # Armed when a facility says Contact/Switch X; cleared on arrival TX.
+        # {facility, callsign, frequency_mhz, from_facility, airport_icao?}
+        self.pending_handoff: dict[str, Any] | None = None
+        # Sortie ownership: origin/dest/leg/expected (see radio.strip).
+        self.flight_strip: dict[str, Any] | None = None
 
     def apply_frame(self, frame: TelemetryFrame) -> None:
         self.model_time = frame.model_time

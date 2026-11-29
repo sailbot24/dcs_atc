@@ -10,7 +10,11 @@
     ],
     "task_cas": [
       "{callsign}, {facility}, tasking CAS. Contact {jtac} on {jtac_freq:.3f} for {target_name}.",
-      "{callsign}, {facility}, push CAS. {jtac} has eyes on {target_name}, contact {jtac_freq:.3f}."
+      "{callsign}, {facility}, push CAS. {jtac} has eyes on {target_name}, switch {jtac} {jtac_freq:.3f}."
+    ],
+    "handoff_ack": [
+      "{callsign}, {facility}, roger.",
+      "{callsign}, {facility}, roger, contact {next}."
     ],
     "task_rtb": [
       "{callsign}, {facility}, advise bingo. Recommend RTB, fuel state low.",
@@ -29,8 +33,8 @@
   },
   "TOWER": {
     "takeoff_handoff_awacs": [
-      "{callsign}, {facility}, runway {runway}, cleared for takeoff.{wind_txt} Contact {next} {freq:.3f}.",
-      "{callsign}, {facility}, runway {runway}, cleared for takeoff.{wind_txt} Switch {next} {freq:.3f}."
+      "{callsign}, {facility}, runway {runway}, cleared for takeoff.{wind_txt} Switch {next} {freq:.3f}.",
+      "{callsign}, {facility}, runway {runway}, cleared for takeoff.{wind_txt} Contact {next} {freq:.3f}."
     ],
     "takeoff": [
       "{callsign}, {facility}, runway {runway}, cleared for takeoff.{wind_txt}"

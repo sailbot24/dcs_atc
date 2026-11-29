@@ -26,9 +26,13 @@ def test_civilian_gate_to_gate_batumi():
     p.set_tuned_freq(131.0)
     to = p.speech.handle_text("Batumi Tower, Viper 11, ready for departure", freq_mhz=131.0)
     assert "cleared for takeoff" in to.message.text.lower()
+    assert "batumi departure" in to.message.text.lower()
+    assert "128.500" in to.message.text
 
     land = p.speech.handle_text("Batumi Tower, Viper 11, request landing", freq_mhz=131.0)
     assert "cleared to land" in land.message.text.lower()
+    assert "batumi ground" in land.message.text.lower()
+    assert "130.000" in land.message.text
 
     p.set_tuned_freq(130.0)
     park = p.speech.handle_text("Batumi Ground, Viper 11, taxi to parking", freq_mhz=130.0)
@@ -52,6 +56,9 @@ def test_military_senaki_line_up_then_takeoff():
 
     go = p.speech.handle_text("Senaki Tower, Colt 11, ready for takeoff", freq_mhz=139.0)
     assert "cleared for takeoff" in go.message.text.lower()
+    assert "Overlord" in go.message.text
+    assert "251.000" in go.message.text or "251" in go.message.text
+    assert p.world.control_lane == "tactical"
 
 
 def test_ifr_clearance_departure_approach_kutaisi():
@@ -64,12 +71,24 @@ def test_ifr_clearance_departure_approach_kutaisi():
     assert clr.intent.name == IntentName.REQUEST_IFR_CLEARANCE
     assert "cleared to ugko" in clr.message.text.lower()
     assert clr.message.clearance and clr.message.clearance.squawk
+    assert "batumi ground" in clr.message.text.lower()
+    assert "130.000" in clr.message.text
 
     p.set_tuned_freq(128.5)
     dep = p.speech.handle_text("Batumi Departure, Viper 11, radar contact", freq_mhz=128.5)
     assert "radar contact" in dep.message.text.lower()
+    assert "caucasus center" in dep.message.text.lower()
+    assert "127.500" in dep.message.text
+
+    p.set_tuned_freq(127.5)
+    ctr = p.speech.handle_text("Caucasus Center, Viper 11, radar contact", freq_mhz=127.5)
+    assert "radar contact" in ctr.message.text.lower()
+    assert "kutaisi approach" in ctr.message.text.lower()
+    assert "133.000" in ctr.message.text
 
     p.set_tuned_freq(133.0)
     app = p.speech.handle_text("Kutaisi Approach, Viper 11, field in sight", freq_mhz=133.0)
     assert "approach" in app.message.text.lower()
     assert "07" in app.message.text  # Kutaisi active runway
+    assert "kutaisi tower" in app.message.text.lower()
+    assert "132.000" in app.message.text

@@ -6,6 +6,8 @@ from awacs.director import MissionDirector
 from radio.contracts import Intent, IntentName, RadioMessage
 from radio.discipline import RadioDiscipline
 from radio.facts import RadioFacts
+from radio import handoff as handoff_seq
+from radio import strip as flight_strip
 from radio.router import Station
 from world.state import Track, WorldState
 
@@ -32,6 +34,8 @@ class AWACSEngine:
         jtac_callsign: str = "Pointer",
         jtac_freq_mhz: float = 138.05,
         aircraft_id: str | None = None,
+        stations: list[Station] | None = None,
+        recovery_icao: str | None = None,
         discipline: RadioDiscipline | None = None,
         director: MissionDirector | None = None,
     ) -> None:
@@ -39,6 +43,8 @@ class AWACSEngine:
         self.bullseye = bullseye
         self.coalition_id = coalition_id
         self.aircraft_id = aircraft_id
+        self.stations = list(stations or [])
+        self.recovery_icao = recovery_icao
         self.discipline = discipline or RadioDiscipline.from_env()
         self.director = director or MissionDirector(
             friendly_coalition=coalition_id,
@@ -49,8 +55,24 @@ class AWACSEngine:
     def handle(self, intent: Intent, world: WorldState, station: Station) -> RadioMessage | None:
         cs = intent.callsign or (world.ownship.callsign if world.ownship else "Aircraft")
         lower = (intent.transcript or "").lower()
+        handoff_seq.note_facility_contact(world, station.facility)
 
-        if intent.name in {IntentName.CHECK_IN, IntentName.CHECK_IN_CAS, IntentName.RADAR_CONTACT}:
+        if intent.name == IntentName.ACCEPT_HANDOFF and not handoff_seq.is_listening(world, station):
+            return RadioMessage(
+                facility=station.callsign,
+                callsign=cs,
+                text=handoff_seq.accept_ack_text(cs, station.callsign, world),
+            )
+
+        listening = handoff_seq.is_listening(world, station)
+        if listening:
+            handoff_seq.mark_arrived(world, station)
+
+        if intent.name in {
+            IntentName.CHECK_IN,
+            IntentName.CHECK_IN_CAS,
+            IntentName.RADAR_CONTACT,
+        } or (listening and intent.name in {IntentName.ACCEPT_HANDOFF, IntentName.UNKNOWN, IntentName.READY}):
             return self._check_in(intent, cs, station, world)
         # Bare "checking in" / "with you" already mapped; also catch loose check-in wording
         if intent.name == IntentName.UNKNOWN and any(
@@ -61,7 +83,7 @@ class AWACSEngine:
         if intent.name == IntentName.PICTURE:
             return self._picture(cs, station, world)
         if intent.name == IntentName.SAY_AGAIN and self.director.active_task is not None:
-            return self._task_message(cs, station, self.director.active_task)
+            return self._task_message(cs, station, self.director.active_task, world=world)
         if intent.name in {IntentName.BOGEY_DOPE, IntentName.UNKNOWN, IntentName.SAY_AGAIN}:
             if intent.name == IntentName.UNKNOWN and "picture" not in lower:
                 if "bogey" not in lower and "braa" not in lower:
@@ -106,14 +128,32 @@ class AWACSEngine:
         # Bind CAS target onto world for JTAC/package consumers
         if task.kind == "cas" and task.observer_site is not None and hasattr(world, "active_cas_site"):
             world.active_cas_site = task.observer_site  # type: ignore[attr-defined]
-        return self._task_message(cs, station, task)
+        flight_strip.bind_contact(world, station)
+        return self._task_message(cs, station, task, world=world)
 
-    def _task_message(self, cs: str, station: Station, task: Any) -> RadioMessage:
+    def _task_message(
+        self, cs: str, station: Station, task: Any, *, world: WorldState | None = None
+    ) -> RadioMessage:
         if task.kind == "cas":
             d = task.detail
+            jtac = handoff_seq.next_after(
+                "AWACS",
+                self.stations,
+                context="cas",
+                dest_icao=self.recovery_icao,
+            )
+            jtac_name = (jtac.callsign if jtac else None) or d.get("jtac", "Pointer")
+            jtac_freq = (jtac.frequency_mhz if jtac else None) or float(d.get("jtac_freq", 138.05))
+            if jtac is None:
+                jtac = handoff_seq.HandoffTarget(
+                    facility="JTAC_TERMINAL",
+                    callsign=str(jtac_name),
+                    frequency_mhz=float(jtac_freq),
+                )
+            handoff_seq.arm_pending(world, jtac, from_facility="AWACS")
             fallback = (
-                f"{cs}, {station.callsign}, tasking CAS. Contact {d.get('jtac', 'Pointer')} "
-                f"on {float(d.get('jtac_freq', 138.05)):.3f} for {d.get('target_name', 'target')}."
+                f"{cs}, {station.callsign}, tasking CAS. Contact {jtac_name} "
+                f"on {float(jtac_freq):.3f} for {d.get('target_name', 'target')}."
             )
             facts = RadioFacts(
                 facility=station.callsign,
@@ -124,11 +164,11 @@ class AWACSEngine:
                 fallback_text=fallback,
                 slots={
                     "template_facility": "AWACS",
-                    "jtac": d.get("jtac", "Pointer"),
-                    "jtac_freq": float(d.get("jtac_freq", 138.05)),
+                    "jtac": jtac_name,
+                    "jtac_freq": float(jtac_freq),
                     "target_name": d.get("target_name", "target"),
                 },
-                must_include=[str(d.get("jtac_freq", "138.05")), str(d.get("jtac", "Pointer"))],
+                must_include=[f"{float(jtac_freq):.3f}", str(jtac_name)],
                 allowed_brevity=["TASKING", "PUSH", "CAS"],
             )
             return RadioMessage(
@@ -169,6 +209,17 @@ class AWACSEngine:
             )
         if task.kind == "rtb":
             fallback = f"{cs}, {station.callsign}, advise bingo. Recommend RTB, fuel state low."
+            recovery = handoff_seq.next_after(
+                "AWACS",
+                self.stations,
+                context="rtb",
+                dest_icao=self.recovery_icao or (task.detail or {}).get("recovery_icao"),
+            )
+            if recovery:
+                fallback = fallback.rstrip(".") + handoff_seq.contact_suffix(
+                    recovery, style="military"
+                )
+                handoff_seq.arm_pending(world, recovery, from_facility="AWACS")
             facts = RadioFacts(
                 facility=station.callsign,
                 callsign=cs,

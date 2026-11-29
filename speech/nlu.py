@@ -76,6 +76,9 @@ class IntentParser:
         elif any(k in lower for k in ("available for cas", "ready for cas", "check in for cas", "checking in for cas")):
             name = IntentName.CHECK_IN_CAS
             slots["available"] = True
+        elif "radar contact" in lower:
+            # Civil Departure / Center initial call
+            name = IntentName.RADAR_CONTACT
         elif any(
             k in lower
             for k in (
@@ -85,11 +88,26 @@ class IntentParser:
                 "on station",
                 "available for tasking",
                 "with you",
-                "radar contact",
             )
         ):
-            # Lenient AWACS / departure check-in (CAS-specific handled above)
+            # Lenient AWACS / tactical check-in (CAS-specific handled above)
             name = IntentName.CHECK_IN
+        elif any(
+            k in lower
+            for k in (
+                "switching",
+                "switch to",
+                "contacting",
+                "going over",
+                "going to",
+                "over to",
+                "changing frequency",
+                "change frequency",
+                "frequency change",
+            )
+        ):
+            # Pilot accepts Contact/Switch handoff on the current freq
+            name = IntentName.ACCEPT_HANDOFF
 
         elif any(k in lower for k in ("pushback", "push back", "request push")):
             name = IntentName.REQUEST_PUSHBACK
@@ -133,6 +151,9 @@ class IntentParser:
             slots["cleared_hot"] = True
         elif re.search(r"\bready\b", lower):
             name = IntentName.READY
+        elif re.fullmatch(r"\s*(?:wilco|roger|copy)[.\s!]*", lower):
+            # Bare ack of Contact/Switch (not a full clearance readback)
+            name = IntentName.ACCEPT_HANDOFF
         elif any(
             k in lower
             for k in ("wilco", "roger", "copy", "readback", "via", "line 4", "line 6", "restriction", "squawk")
@@ -141,7 +162,12 @@ class IntentParser:
             slots["raw"] = text
 
         # Optional check-in slots (never required under lenient)
-        if name in {IntentName.CHECK_IN, IntentName.CHECK_IN_CAS, IntentName.RADAR_CONTACT}:
+        if name in {
+            IntentName.CHECK_IN,
+            IntentName.CHECK_IN_CAS,
+            IntentName.RADAR_CONTACT,
+            IntentName.ACCEPT_HANDOFF,
+        }:
             play = re.search(r"(\d{1,3})\s*(?:min|minutes|mike|mikes)", lower)
             if play:
                 slots["playtime_min"] = int(play.group(1))
