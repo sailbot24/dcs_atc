@@ -104,6 +104,7 @@ class Platform:
                 taxi_out=list(taxi_out),
                 taxi_in=list(taxi_in),
                 taxi_routes=taxi_routes,
+                taxi_network=net or None,
                 runway_headings=headings,
                 wind=f"{int(a.get('runways', [{}])[0].get('heading', 130))} at 6",
                 tower_name=tower_name,
