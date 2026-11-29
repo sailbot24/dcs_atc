@@ -1,0 +1,372 @@
+from __future__ import annotations
+
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from app.control import SESSION
+from app.platform import Platform
+from app.web_server import app
+from awacs.director import MissionDirector
+from bridge.ingest import TelemetryFrame
+from bridge.install import BRIDGE_VERSION, ensure_bridge, installed_bridge_version
+from mission.capability import merge_capability
+from radio.discipline import DisciplineMode, RadioDiscipline
+from radio.facts import RadioFacts
+from speech.nlu import IntentParser
+from speech.voice_render import RemoteLlmVoiceRenderer, TemplateVoiceRenderer
+from world.state import WorldState
+
+
+def test_ensure_bridge_version(tmp_path: Path):
+    sg = tmp_path / "Saved Games"
+    (sg / "DCS").mkdir(parents=True)
+    first = ensure_bridge("DCS", saved_games=sg)
+    assert first["updated"] is True
+    assert installed_bridge_version("DCS", saved_games=sg) == BRIDGE_VERSION
+    assert (sg / "DCS" / "Scripts" / "DCS-ATC" / "VERSION").exists()
+    # Stale version forces refresh
+    (sg / "DCS" / "Scripts" / "DCS-ATC" / "VERSION").write_text("0.0.1\n", encoding="utf-8")
+    second = ensure_bridge("DCS", saved_games=sg)
+    assert second["updated"] is True
+    assert second["previous_version"] == "0.0.1"
+    third = ensure_bridge("DCS", saved_games=sg)
+    assert third["updated"] is False
+
+
+def test_discipline_modes():
+    soft = RadioDiscipline.from_value("lenient")
+    assert soft.allow_phase_jump()
+    assert soft.checkin_slots_optional()
+    hard = RadioDiscipline.from_value("strict")
+    assert hard.require_readback()
+    assert hard.require_checkin_slots()
+    assert hard.enforce_phase()
+    assert RadioDiscipline.from_value("nope").mode == DisciplineMode.LENIENT
+
+
+def test_template_voice_must_include():
+    r = TemplateVoiceRenderer(seed=1)
+    facts = RadioFacts(
+        facility="Overlord",
+        callsign="Colt 11",
+        template_key="task_cap",
+        style="mil_us",
+        fallback_text="Colt 11, Overlord, tasking CAP. Hostile BRAA 090, 20, angels 15, hot.",
+        slots={
+            "template_facility": "AWACS",
+            "bearing": "090",
+            "range_nm": 20,
+            "angels": 15,
+            "aspect": "hot",
+        },
+        must_include=["090", "BRAA"],
+    )
+    text = r.render(facts)
+    assert "090" in text
+    assert "Colt 11" in text
+
+
+def test_remote_llm_falls_back_when_disabled():
+    base = TemplateVoiceRenderer(seed=0)
+    remote = RemoteLlmVoiceRenderer(fallback=base, enabled=False, url="")
+    facts = RadioFacts(
+        facility="Overlord",
+        callsign="Colt 11",
+        fallback_text="Colt 11, Overlord, go ahead.",
+        template_key="go_ahead",
+        slots={"template_facility": "AWACS"},
+    )
+    assert remote.render(facts)
+
+
+def test_fuel_weapons_merge_jet_wins():
+    cap = merge_capability(
+        aircraft_id="A-10C_2",
+        jet_fuel_kg=2200.0,
+        jet_weapons_tag="ag",
+        jet_weapons_detail=["GBU-12"],
+        spoken_slots={"fuel_kg": 900.0, "weapons": "4 AIM-120", "playtime_min": 40},
+    )
+    assert cap.fuel_kg == 2200.0
+    assert cap.fuel_source == "jet"
+    assert cap.weapons_tag == "ag"
+    assert cap.weapons_source == "jet"
+    assert any("spoken fuel" in n for n in cap.mismatch_notes)
+
+
+def test_fuel_spoken_when_no_jet():
+    cap = merge_capability(
+        aircraft_id="F-16C_50",
+        spoken_slots={"fuel_lbs": 4000, "weapons": "2 AIM-120", "playtime_min": 25},
+    )
+    assert cap.fuel_source == "spoken"
+    assert cap.fuel_kg is not None
+    assert abs(cap.fuel_kg - 4000 * 0.453592) < 1.0
+    assert cap.weapons_tag == "aa"
+    assert cap.playtime_min == 25
+
+
+def test_ownship_fuel_from_frame():
+    world = WorldState()
+    world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 1,
+                "ownship": {
+                    "name": "Colt_11",
+                    "lat": 41.61,
+                    "lon": 41.60,
+                    "alt": 100,
+                    "heading_deg": 90,
+                    "type": "A-10C_2",
+                    "coalition_id": 2,
+                },
+                "fuel": {"fuel_kg": 2100, "fuel_internal_kg": 1800, "fuel_external_kg": 300, "fuel_source": "engine"},
+                "payload": {
+                    "stations": [{"name": "GBU-12", "CLSID": "GBU-12"}],
+                    "weapons_source": "payload",
+                },
+                "units": [],
+            }
+        )
+    )
+    assert world.ownship is not None
+    assert world.ownship.fuel_kg == 2100
+    assert world.ownship.weapons_tag == "ag"
+
+
+def test_atc_takeoff_handoff_awacs():
+    p = Platform(theater="caucasus", callsign="Colt 11", aircraft_id="A-10C_2", kneeboard=False)
+    st = next(s for s in p.router.stations if s.facility.upper() == "TOWER" and (s.airport_icao or "") == "UGSB")
+    msg = p.speech.handle_text("Colt 11 ready for takeoff", freq_mhz=st.frequency_mhz)
+    assert "Overlord" in msg.message.text
+    assert "251.000" in msg.message.text or "251" in msg.message.text
+    assert msg.message.facts is not None
+
+
+def test_awacs_director_cas_vs_cap():
+    world = WorldState()
+    world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 1,
+                "ownship": {
+                    "name": "Colt_11",
+                    "lat": 41.61,
+                    "lon": 41.60,
+                    "alt": 2000,
+                    "heading_deg": 90,
+                    "type": "A-10C_2",
+                    "coalition_id": 2,
+                    "on_ground": False,
+                },
+                "fuel": {"fuel_kg": 2500},
+                "payload": {"stations": [{"name": "GBU-12"}]},
+                "units": [
+                    {
+                        "id": "obs1",
+                        "name": "Scout_1",
+                        "lat": 41.648,
+                        "lon": 41.71,
+                        "alt": 40,
+                        "heading_deg": 0,
+                        "human": False,
+                        "ai": True,
+                        "born": True,
+                        "coalition_id": 2,
+                    },
+                    {
+                        "id": "tgt1",
+                        "name": "T72_1",
+                        "lat": 41.65,
+                        "lon": 41.72,
+                        "alt": 85,
+                        "heading_deg": 0,
+                        "human": False,
+                        "ai": True,
+                        "born": True,
+                        "coalition_id": 1,
+                    },
+                ],
+            }
+        )
+    )
+    director = MissionDirector(friendly_coalition=2, jtac_freq_mhz=249.5)
+    task = director.assign_on_checkin(world, callsign="Colt 11", aircraft_id="A-10C_2")
+    assert task.kind == "cas"
+    assert task.observer_site is not None
+
+    # Fighter + air threat prefers CAP
+    world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 2,
+                "model_time": 2,
+                "ownship": {
+                    "name": "Viper_11",
+                    "lat": 41.61,
+                    "lon": 41.60,
+                    "alt": 6000,
+                    "heading_deg": 90,
+                    "type": "F-16C_50",
+                    "coalition_id": 2,
+                    "on_ground": False,
+                },
+                "fuel": {"fuel_kg": 3000},
+                "payload": {"stations": [{"name": "AIM-120C"}]},
+                "units": [
+                    {
+                        "id": "bandit",
+                        "name": "MiG_1",
+                        "lat": 41.80,
+                        "lon": 41.90,
+                        "alt": 7000,
+                        "heading_deg": 180,
+                        "human": False,
+                        "ai": True,
+                        "born": True,
+                        "coalition_id": 1,
+                    }
+                ],
+            }
+        )
+    )
+    task2 = director.assign_on_checkin(world, callsign="Viper 11", aircraft_id="F-16C_50")
+    assert task2.kind == "cap"
+
+
+def test_bare_checkin_tasks():
+    p = Platform(theater="caucasus", callsign="Colt 11", aircraft_id="A-10C_2", kneeboard=False)
+    p.world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 1,
+                "ownship": {
+                    "name": "Colt_11",
+                    "lat": 41.61,
+                    "lon": 41.60,
+                    "alt": 2000,
+                    "heading_deg": 90,
+                    "type": "A-10C_2",
+                    "coalition_id": 2,
+                    "on_ground": False,
+                },
+                "fuel": {"fuel_kg": 2500},
+                "payload": {"stations": [{"name": "GBU-12"}]},
+                "units": [
+                    {
+                        "id": "obs1",
+                        "name": "Scout_1",
+                        "lat": 41.648,
+                        "lon": 41.71,
+                        "alt": 40,
+                        "heading_deg": 0,
+                        "human": False,
+                        "ai": True,
+                        "born": True,
+                        "coalition_id": 2,
+                    },
+                    {
+                        "id": "tgt1",
+                        "name": "T72_1",
+                        "lat": 41.65,
+                        "lon": 41.72,
+                        "alt": 85,
+                        "heading_deg": 0,
+                        "human": False,
+                        "ai": True,
+                        "born": True,
+                        "coalition_id": 1,
+                    },
+                ],
+            }
+        )
+    )
+    msg = p.speech.handle_text("Overlord, Colt 11 checking in", freq_mhz=251.0)
+    assert "CAS" in msg.message.text or "tasking" in msg.message.text.lower()
+    assert p.awacs.director.active_task is not None
+
+
+def test_nlu_checkin_lenient():
+    intent, _ = IntentParser().parse("Overlord Colt 11 checking in")
+    from radio.contracts import IntentName
+
+    assert intent.name.value == IntentName.CHECK_IN.value
+
+
+def test_auto_package_from_observer():
+    p = SESSION._ensure_platform()
+    p.world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 1,
+                "ownship": {
+                    "name": "Colt_11",
+                    "lat": 41.61,
+                    "lon": 41.60,
+                    "alt": 2000,
+                    "heading_deg": 90,
+                    "coalition_id": 2,
+                },
+                "units": [
+                    {
+                        "id": "obs1",
+                        "name": "Scout_1",
+                        "lat": 41.648,
+                        "lon": 41.71,
+                        "alt": 40,
+                        "heading_deg": 0,
+                        "human": False,
+                        "ai": True,
+                        "born": True,
+                        "coalition_id": 2,
+                    },
+                    {
+                        "id": "tgt1",
+                        "name": "T72_1",
+                        "lat": 41.65,
+                        "lon": 41.72,
+                        "alt": 85,
+                        "heading_deg": 0,
+                        "human": False,
+                        "ai": True,
+                        "born": True,
+                        "coalition_id": 1,
+                    },
+                ],
+            }
+        )
+    )
+    client = TestClient(app)
+    r = client.post("/api/generate", json={"package_index": 0, "target_name": "TGT"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["meta"].get("auto_target") is True
+    assert len(body["waypoints"]) >= 1
+
+
+def test_phraseology_packs_exist():
+    root = Path(__file__).resolve().parents[1] / "data" / "phraseology"
+    for name in ("sources.json", "brevity_us.json", "brevity_nato.json", "prowords_acp125.json", "templates_by_facility.json"):
+        assert (root / name).exists()
+
+
+def test_strict_discipline_hooks():
+    d = RadioDiscipline.from_value("strict")
+    assert d.require_spoken_callsign()
+    assert d.require_checkin_slots()
+    p = Platform(
+        theater="caucasus",
+        callsign="Colt 11",
+        aircraft_id="A-10C_2",
+        kneeboard=False,
+        discipline=d,
+    )
+    assert p.discipline.mode == DisciplineMode.STRICT
+    assert p.atc.discipline.mode == DisciplineMode.STRICT

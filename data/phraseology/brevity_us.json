@@ -1,0 +1,20 @@
+{
+  "pack": "mil_us",
+  "terms": {
+    "PICTURE": "summary of the air tactical situation",
+    "BOGEY DOPE": "request for BRAA to nearest threat",
+    "BRAA": "bearing range altitude aspect",
+    "CAP": "combat air patrol",
+    "PUSH": "leave IP / commence attack",
+    "CONTINUE": "continue as briefed",
+    "ABORT": "abort attack",
+    "WINCHESTER": "no ordnance remaining",
+    "BINGO": "fuel state requiring RTB",
+    "RTB": "return to base",
+    "CHECK IN": "establish communications with controlling agency",
+    "TASKING": "mission assignment",
+    "CONTACT": "sensor contact",
+    "HOSTILE": "identified as enemy",
+    "FRIENDLY": "identified as friendly"
+  }
+}

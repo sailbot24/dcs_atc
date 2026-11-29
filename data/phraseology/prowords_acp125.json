@@ -1,0 +1,18 @@
+{
+  "pack": "acp125",
+  "prowords": {
+    "ACKNOWLEDGE": "confirm message received and understood",
+    "WILCO": "will comply",
+    "ROGER": "received",
+    "SAY AGAIN": "repeat last transmission",
+    "CORRECTION": "error in transmission; correct version follows",
+    "OVER": "expect reply",
+    "OUT": "end of contact; no reply expected",
+    "WAIT": "I must pause",
+    "BREAK": "I now indicate a separation"
+  },
+  "notes": [
+    "Do not use OVER and OUT together.",
+    "Prefer brevity; avoid unnecessary polite filler on tactical nets."
+  ]
+}

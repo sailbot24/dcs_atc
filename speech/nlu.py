@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+import re
+
+from radio.contracts import Intent, IntentName
+from radio.discipline import RadioDiscipline
+from speech.metrics import Timer
+
+
+_CALLSIGN = re.compile(
+    r"\b((?:viper|hawk|colt|devil|snake|joker|cowboy|mustang|eagle|enfield|spring|"
+    r"uzi|chevy|pony|dark|moonbeam|pointer|facet)\s*\d{1,2})\b",
+    re.I,
+)
+
+
+class IntentParser:
+    """Constrained grammar/keyword intent parser — hot-path, no LLM."""
+
+    def __init__(self, discipline: RadioDiscipline | None = None) -> None:
+        self.discipline = discipline or RadioDiscipline.from_env()
+
+    def parse(self, transcript: str, default_callsign: str | None = None) -> tuple[Intent, float]:
+        t = Timer()
+        text = (transcript or "").strip()
+        lower = text.lower()
+        callsign = default_callsign
+        m = _CALLSIGN.search(text)
+        if m:
+            callsign = re.sub(r"\s+", " ", m.group(1)).title()
+        elif self.discipline.require_spoken_callsign():
+            callsign = None
+
+        name = IntentName.UNKNOWN
+        slots: dict = {}
+
+        if any(k in lower for k in ("say again", "repeat", "sayagain")):
+            name = IntentName.SAY_AGAIN
+        elif "unable" in lower:
+            name = IntentName.UNABLE
+        elif any(k in lower for k in ("request ifr", "ifr to", "clearance to", "request clearance", "ifr clearance")):
+            name = IntentName.REQUEST_IFR_CLEARANCE
+            dest = None
+            to_match = re.search(
+                r"\b(?:to|for)\s+(batumi|kutaisi|senaki|kobuleti|sochi|anapa|nellis)\b",
+                lower,
+            )
+            if to_match:
+                dest = to_match.group(1).title()
+            else:
+                for token in ("kutaisi", "senaki", "kobuleti", "sochi", "anapa", "nellis", "batumi"):
+                    if token in lower:
+                        dest = token.title()
+                        break
+            if dest:
+                slots["dest"] = dest
+        elif any(k in lower for k in ("field in sight", "runway in sight", "airport in sight", "visual the field")):
+            name = IntentName.FIELD_IN_SIGHT
+        elif any(k in lower for k in ("bogey dope", "bogeydope", "braa")):
+            name = IntentName.BOGEY_DOPE
+        elif "picture" in lower:
+            name = IntentName.PICTURE
+        elif any(
+            k in lower
+            for k in (
+                "ready to copy",
+                "ready for nine",
+                "nine line",
+                "9 line",
+                "nine-line",
+                "request nine",
+                "send nine",
+            )
+        ):
+            name = IntentName.REQUEST_NINE_LINE
+        elif any(k in lower for k in ("available for cas", "ready for cas", "check in for cas", "checking in for cas")):
+            name = IntentName.CHECK_IN_CAS
+            slots["available"] = True
+        elif any(
+            k in lower
+            for k in (
+                "checking in",
+                "check in",
+                "check-in",
+                "on station",
+                "available for tasking",
+                "with you",
+                "radar contact",
+            )
+        ):
+            # Lenient AWACS / departure check-in (CAS-specific handled above)
+            name = IntentName.CHECK_IN
+
+        elif any(k in lower for k in ("pushback", "push back", "request push")):
+            name = IntentName.REQUEST_PUSHBACK
+        elif any(k in lower for k in ("startup", "start up", "engine start", "request start")):
+            name = IntentName.REQUEST_STARTUP
+        elif any(
+            k in lower
+            for k in (
+                "taxi to parking",
+                "taxi to the ramp",
+                "taxi to apron",
+                "taxi in",
+                "to parking",
+                "request taxi to parking",
+            )
+        ):
+            name = IntentName.REQUEST_TAXI_PARKING
+        elif any(k in lower for k in ("runway vacated", "clear of runway", "vacated", "off the runway")):
+            name = IntentName.RUNWAY_VACATED
+        elif any(k in lower for k in ("line up and wait", "line up", "position and hold", "lining up")):
+            name = IntentName.LINE_UP
+        elif any(
+            k in lower
+            for k in ("ready for departure", "ready for takeoff", "ready to depart", "takeoff", "take off", "request takeoff")
+        ):
+            name = IntentName.REQUEST_TAKEOFF
+        elif any(k in lower for k in ("request taxi", "ready to taxi", "taxi to runway", "taxi")):
+            name = IntentName.REQUEST_TAXI
+        elif "ip inbound" in lower or (
+            re.search(r"\binbound\b", lower) and not any(k in lower for k in ("landing", "full stop", "to land"))
+        ):
+            name = IntentName.READY
+            slots["ip_inbound"] = True
+        elif any(k in lower for k in ("request landing", "full stop", "to land", "landing", "inbound for landing")):
+            name = IntentName.REQUEST_LANDING
+        elif any(k in lower for k in ("holding short", "hold short")):
+            name = IntentName.READY
+            slots["holding_short"] = True
+        elif any(k in lower for k in ("cleared hot", "request hot", "in hot", "eyes on", "visual")):
+            name = IntentName.READY
+            slots["cleared_hot"] = True
+        elif re.search(r"\bready\b", lower):
+            name = IntentName.READY
+        elif any(
+            k in lower
+            for k in ("wilco", "roger", "copy", "readback", "via", "line 4", "line 6", "restriction", "squawk")
+        ):
+            name = IntentName.READBACK
+            slots["raw"] = text
+
+        # Optional check-in slots (never required under lenient)
+        if name in {IntentName.CHECK_IN, IntentName.CHECK_IN_CAS, IntentName.RADAR_CONTACT}:
+            play = re.search(r"(\d{1,3})\s*(?:min|minutes|mike|mikes)", lower)
+            if play:
+                slots["playtime_min"] = int(play.group(1))
+            weap = re.search(
+                r"((?:\d+\s+)?(?:gbu[-\s]?\d+|mk[-\s]?\d+|jdam|maverick|hellfire|rockets?|gun|aim[-\s]?\d+))",
+                lower,
+            )
+            if weap:
+                slots["weapons"] = weap.group(1).strip()
+            fuel_lbs = re.search(r"(\d{3,5})\s*(?:pounds|lbs|lb)\b", lower)
+            fuel_kg = re.search(r"(\d{3,5})\s*kg\b", lower)
+            if fuel_kg:
+                slots["fuel_kg"] = float(fuel_kg.group(1))
+            elif fuel_lbs:
+                slots["fuel_lbs"] = float(fuel_lbs.group(1))
+
+        info = re.search(r"information\s+([a-z])\b", lower)
+        if info:
+            slots["atis"] = info.group(1).upper()
+
+        rw = re.search(r"runway\s*(\d{1,2}\s*[lrc]?)", lower)
+        if rw:
+            slots["runway"] = rw.group(1).replace(" ", "").upper()
+
+        intent = Intent(
+            name=name,
+            callsign=callsign,
+            slots=slots,
+            transcript=text,
+            confidence=0.9 if name != IntentName.UNKNOWN else 0.2,
+        )
+        return intent, t.ms()

@@ -1,0 +1,64 @@
+{
+  "airports": [
+    {"icao": "UGSB", "name": "Batumi"},
+    {"icao": "UGKO", "name": "Kutaisi"},
+    {"icao": "UGKS", "name": "Senaki"},
+    {"icao": "UGSK", "name": "Kobuleti"},
+    {"icao": "UGTB", "name": "Tbilisi-Lochini"},
+    {"icao": "UG27", "name": "Vaziani"},
+    {"icao": "UG24", "name": "Soganlug"},
+    {"icao": "UGSS", "name": "Sukhumi"},
+    {"icao": "UG23", "name": "Gudauta"},
+    {"icao": "URSS", "name": "Sochi-Adler"},
+    {"icao": "URKG", "name": "Gelendzhik"},
+    {"icao": "URKA", "name": "Anapa"},
+    {"icao": "URKW", "name": "Krymsk"},
+    {"icao": "URKN", "name": "Novorossiysk"},
+    {"icao": "URKL", "name": "Krasnodar-Center"},
+    {"icao": "URKK", "name": "Krasnodar-Pashkovsky"},
+    {"icao": "URKM", "name": "Maykop"},
+    {"icao": "URMM", "name": "Mineralnye Vody"},
+    {"icao": "URMN", "name": "Nalchik"},
+    {"icao": "URMO", "name": "Beslan"},
+    {"icao": "XRMF", "name": "Mozdok"}
+  ],
+  "navaids": [
+    {"id": "BT", "name": "Batumi", "type": "VOR", "lat": 41.610, "lon": 41.600, "freq_mhz": 116.60},
+    {"id": "KT", "name": "Kutaisi", "type": "VOR", "lat": 42.177, "lon": 42.483, "freq_mhz": 113.60},
+    {"id": "TB", "name": "Tbilisi", "type": "VOR", "lat": 41.670, "lon": 44.950, "freq_mhz": 113.70},
+    {"id": "KN", "name": "Krasnodar", "type": "VOR", "lat": 45.040, "lon": 39.190, "freq_mhz": 115.80},
+    {"id": "MN", "name": "Mineralnye Vody", "type": "VOR", "lat": 44.230, "lon": 43.080, "freq_mhz": 117.10},
+    {"id": "GN", "name": "Gelendzhik", "type": "VOR", "lat": 44.573, "lon": 38.012, "freq_mhz": 114.30},
+    {"id": "TS", "name": "Tskhinvali", "type": "NDB", "lat": 42.230, "lon": 43.960, "freq_khz": 433}
+  ],
+  "preferred_routes": {
+    "UGSB-UGKO": {
+      "waypoints": ["BT", "DCT", "KT"],
+      "altitude_ft": 12000,
+      "mea_ft": 9000,
+      "sid": "BT1D",
+      "star": "KT1A"
+    },
+    "UGKO-UGSB": {
+      "waypoints": ["KT", "DCT", "BT"],
+      "altitude_ft": 12000,
+      "mea_ft": 9000,
+      "sid": "KT1D",
+      "star": "BT1A"
+    },
+    "UGSB-UGTB": {
+      "waypoints": ["BT", "DCT", "TB"],
+      "altitude_ft": 16000,
+      "mea_ft": 12000,
+      "sid": "BT1D",
+      "star": "TB1A"
+    },
+    "URSS-URKK": {
+      "waypoints": ["DCT"],
+      "altitude_ft": 10000,
+      "mea_ft": 6000,
+      "sid": "SO1D",
+      "star": "KN1A"
+    }
+  }
+}

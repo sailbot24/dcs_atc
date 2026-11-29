@@ -1,0 +1,445 @@
+{
+  "airports": [
+    {
+      "icao": "UGSB",
+      "name": "Batumi",
+      "kind": "civilian",
+      "airspace": "class_d",
+      "lat": 41.6096,
+      "lon": 41.6002,
+      "elev_ft": 33,
+      "runways": [
+        {"id": "13", "heading": 124, "length_ft": 6793},
+        {"id": "31", "heading": 305, "length_ft": 6793}
+      ],
+      "active_runway": "13",
+      "class_d_radius_nm": 4.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_13": ["Alpha", "Bravo"],
+        "to_runway_31": ["Alpha", "Bravo"],
+        "to_parking": ["Bravo", "Alpha"]
+      }
+    },
+    {
+      "icao": "UGKO",
+      "name": "Kutaisi",
+      "kind": "civilian",
+      "airspace": "class_d",
+      "lat": 42.1776,
+      "lon": 42.4813,
+      "elev_ft": 148,
+      "runways": [
+        {"id": "07", "heading": 73, "length_ft": 7936},
+        {"id": "25", "heading": 253, "length_ft": 7936}
+      ],
+      "active_runway": "07",
+      "class_d_radius_nm": 5.0,
+      "taxi": {
+        "apron": ["Charlie"],
+        "to_runway_07": ["Charlie", "Delta"],
+        "to_runway_25": ["Charlie", "Delta"],
+        "to_parking": ["Delta", "Charlie"]
+      }
+    },
+    {
+      "icao": "UGKS",
+      "name": "Senaki-Kolkhi",
+      "kind": "military",
+      "airspace": "military",
+      "lat": 42.2408,
+      "lon": 42.0480,
+      "elev_ft": 43,
+      "runways": [
+        {"id": "09", "heading": 94, "length_ft": 7256},
+        {"id": "27", "heading": 274, "length_ft": 7256}
+      ],
+      "active_runway": "09",
+      "class_d_radius_nm": 4.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_09": ["Alpha"],
+        "to_runway_27": ["Alpha"],
+        "to_parking": ["Alpha"]
+      }
+    },
+    {
+      "icao": "UGSK",
+      "name": "Kobuleti",
+      "kind": "military",
+      "airspace": "military",
+      "lat": 41.9299,
+      "lon": 41.8633,
+      "elev_ft": 59,
+      "runways": [
+        {"id": "07", "heading": 69, "length_ft": 7407},
+        {"id": "25", "heading": 249, "length_ft": 7407}
+      ],
+      "active_runway": "07",
+      "class_d_radius_nm": 4.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_07": ["Alpha"],
+        "to_runway_25": ["Alpha"],
+        "to_parking": ["Alpha"]
+      }
+    },
+    {
+      "icao": "UGTB",
+      "name": "Tbilisi-Lochini",
+      "kind": "civilian",
+      "airspace": "class_c",
+      "lat": 41.6670,
+      "lon": 44.9563,
+      "elev_ft": 1574,
+      "runways": [
+        {"id": "13R", "heading": 129, "length_ft": 7692},
+        {"id": "31L", "heading": 309, "length_ft": 7692}
+      ],
+      "active_runway": "13R",
+      "class_d_radius_nm": 6.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_13R": ["Alpha", "Bravo"],
+        "to_runway_31L": ["Alpha", "Bravo"],
+        "to_parking": ["Bravo", "Alpha"]
+      }
+    },
+    {
+      "icao": "UG27",
+      "name": "Vaziani",
+      "kind": "military",
+      "airspace": "military",
+      "lat": 41.6290,
+      "lon": 45.0272,
+      "elev_ft": 1524,
+      "runways": [
+        {"id": "13", "heading": 137, "length_ft": 7843},
+        {"id": "31", "heading": 317, "length_ft": 7843}
+      ],
+      "active_runway": "13",
+      "class_d_radius_nm": 4.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_13": ["Alpha"],
+        "to_runway_31": ["Alpha"],
+        "to_parking": ["Alpha"]
+      }
+    },
+    {
+      "icao": "UG24",
+      "name": "Soganlug",
+      "kind": "civilian",
+      "airspace": "class_d",
+      "lat": 41.6495,
+      "lon": 44.9384,
+      "elev_ft": 1483,
+      "runways": [
+        {"id": "14", "heading": 133, "length_ft": 7872},
+        {"id": "32", "heading": 313, "length_ft": 7872}
+      ],
+      "active_runway": "14",
+      "class_d_radius_nm": 3.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_14": ["Alpha"],
+        "to_runway_32": ["Alpha"],
+        "to_parking": ["Alpha"]
+      }
+    },
+    {
+      "icao": "UGSS",
+      "name": "Sukhumi-Babushara",
+      "kind": "civilian",
+      "airspace": "class_d",
+      "lat": 42.8611,
+      "lon": 41.1250,
+      "elev_ft": 43,
+      "runways": [
+        {"id": "12", "heading": 115, "length_ft": 11218},
+        {"id": "30", "heading": 295, "length_ft": 11218}
+      ],
+      "active_runway": "12",
+      "class_d_radius_nm": 5.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_12": ["Alpha", "Bravo"],
+        "to_runway_30": ["Alpha", "Bravo"],
+        "to_parking": ["Bravo", "Alpha"]
+      }
+    },
+    {
+      "icao": "UG23",
+      "name": "Gudauta",
+      "kind": "military",
+      "airspace": "military",
+      "lat": 43.1143,
+      "lon": 40.5697,
+      "elev_ft": 69,
+      "runways": [
+        {"id": "15", "heading": 149, "length_ft": 7840},
+        {"id": "33", "heading": 329, "length_ft": 7840}
+      ],
+      "active_runway": "15",
+      "class_d_radius_nm": 4.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_15": ["Alpha"],
+        "to_runway_33": ["Alpha"],
+        "to_parking": ["Alpha"]
+      }
+    },
+    {
+      "icao": "URSS",
+      "name": "Sochi-Adler",
+      "kind": "civilian",
+      "airspace": "class_c",
+      "lat": 43.4444,
+      "lon": 39.9411,
+      "elev_ft": 98,
+      "runways": [
+        {"id": "06", "heading": 59, "length_ft": 9687},
+        {"id": "24", "heading": 239, "length_ft": 9687}
+      ],
+      "active_runway": "06",
+      "class_d_radius_nm": 6.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_06": ["Alpha", "Bravo"],
+        "to_runway_24": ["Alpha", "Bravo"],
+        "to_parking": ["Bravo", "Alpha"]
+      }
+    },
+    {
+      "icao": "URKG",
+      "name": "Gelendzhik",
+      "kind": "civilian",
+      "airspace": "class_d",
+      "lat": 44.5729,
+      "lon": 38.0116,
+      "elev_ft": 72,
+      "runways": [
+        {"id": "01", "heading": 36, "length_ft": 5452},
+        {"id": "19", "heading": 216, "length_ft": 5452}
+      ],
+      "active_runway": "01",
+      "class_d_radius_nm": 3.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_01": ["Alpha"],
+        "to_runway_19": ["Alpha"],
+        "to_parking": ["Alpha"]
+      }
+    },
+    {
+      "icao": "URKA",
+      "name": "Anapa-Vityazevo",
+      "kind": "civilian",
+      "airspace": "class_d",
+      "lat": 45.0049,
+      "lon": 37.3478,
+      "elev_ft": 141,
+      "runways": [
+        {"id": "04", "heading": 37, "length_ft": 8624},
+        {"id": "22", "heading": 217, "length_ft": 8624}
+      ],
+      "active_runway": "04",
+      "class_d_radius_nm": 5.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_04": ["Alpha", "Bravo"],
+        "to_runway_22": ["Alpha", "Bravo"],
+        "to_parking": ["Bravo", "Alpha"]
+      }
+    },
+    {
+      "icao": "URKW",
+      "name": "Krymsk",
+      "kind": "military",
+      "airspace": "military",
+      "lat": 44.9679,
+      "lon": 37.9950,
+      "elev_ft": 66,
+      "runways": [
+        {"id": "04", "heading": 35, "length_ft": 6733},
+        {"id": "22", "heading": 215, "length_ft": 6733}
+      ],
+      "active_runway": "04",
+      "class_d_radius_nm": 4.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_04": ["Alpha"],
+        "to_runway_22": ["Alpha"],
+        "to_parking": ["Alpha"]
+      }
+    },
+    {
+      "icao": "URKN",
+      "name": "Novorossiysk",
+      "kind": "civilian",
+      "airspace": "class_d",
+      "lat": 44.6681,
+      "lon": 37.7783,
+      "elev_ft": 131,
+      "runways": [
+        {"id": "04", "heading": 38, "length_ft": 5639},
+        {"id": "22", "heading": 218, "length_ft": 5639}
+      ],
+      "active_runway": "04",
+      "class_d_radius_nm": 3.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_04": ["Alpha"],
+        "to_runway_22": ["Alpha"],
+        "to_parking": ["Alpha"]
+      }
+    },
+    {
+      "icao": "URKL",
+      "name": "Krasnodar-Center",
+      "kind": "military",
+      "airspace": "military",
+      "lat": 45.0869,
+      "lon": 38.9400,
+      "elev_ft": 98,
+      "runways": [
+        {"id": "09", "heading": 83, "length_ft": 7659},
+        {"id": "27", "heading": 263, "length_ft": 7659}
+      ],
+      "active_runway": "09",
+      "class_d_radius_nm": 4.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_09": ["Alpha"],
+        "to_runway_27": ["Alpha"],
+        "to_parking": ["Alpha"]
+      }
+    },
+    {
+      "icao": "URKK",
+      "name": "Krasnodar-Pashkovsky",
+      "kind": "civilian",
+      "airspace": "class_c",
+      "lat": 45.0380,
+      "lon": 39.1881,
+      "elev_ft": 112,
+      "runways": [
+        {"id": "05R", "heading": 44, "length_ft": 9739},
+        {"id": "23L", "heading": 224, "length_ft": 9739}
+      ],
+      "active_runway": "23L",
+      "class_d_radius_nm": 6.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_05R": ["Alpha", "Bravo"],
+        "to_runway_23L": ["Alpha", "Bravo"],
+        "to_parking": ["Bravo", "Alpha"]
+      }
+    },
+    {
+      "icao": "URKM",
+      "name": "Maykop-Khanskaya",
+      "kind": "military",
+      "airspace": "military",
+      "lat": 44.6813,
+      "lon": 40.0353,
+      "elev_ft": 591,
+      "runways": [
+        {"id": "04", "heading": 36, "length_ft": 10196},
+        {"id": "22", "heading": 216, "length_ft": 10196}
+      ],
+      "active_runway": "04",
+      "class_d_radius_nm": 4.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_04": ["Alpha"],
+        "to_runway_22": ["Alpha"],
+        "to_parking": ["Alpha"]
+      }
+    },
+    {
+      "icao": "URMM",
+      "name": "Mineralnye Vody",
+      "kind": "civilian",
+      "airspace": "class_c",
+      "lat": 44.2279,
+      "lon": 43.0812,
+      "elev_ft": 1050,
+      "runways": [
+        {"id": "12", "heading": 115, "length_ft": 12316},
+        {"id": "30", "heading": 295, "length_ft": 12316}
+      ],
+      "active_runway": "12",
+      "class_d_radius_nm": 6.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_12": ["Alpha", "Bravo"],
+        "to_runway_30": ["Alpha", "Bravo"],
+        "to_parking": ["Bravo", "Alpha"]
+      }
+    },
+    {
+      "icao": "URMN",
+      "name": "Nalchik",
+      "kind": "civilian",
+      "airspace": "class_d",
+      "lat": 43.5140,
+      "lon": 43.6365,
+      "elev_ft": 1411,
+      "runways": [
+        {"id": "06", "heading": 55, "length_ft": 6721},
+        {"id": "24", "heading": 235, "length_ft": 6721}
+      ],
+      "active_runway": "24",
+      "class_d_radius_nm": 4.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_06": ["Alpha", "Bravo"],
+        "to_runway_24": ["Alpha", "Bravo"],
+        "to_parking": ["Bravo", "Alpha"]
+      }
+    },
+    {
+      "icao": "URMO",
+      "name": "Beslan",
+      "kind": "civilian",
+      "airspace": "class_d",
+      "lat": 43.2057,
+      "lon": 44.6058,
+      "elev_ft": 1722,
+      "runways": [
+        {"id": "10", "heading": 94, "length_ft": 9327},
+        {"id": "28", "heading": 274, "length_ft": 9327}
+      ],
+      "active_runway": "10",
+      "class_d_radius_nm": 5.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_10": ["Alpha", "Bravo"],
+        "to_runway_28": ["Alpha", "Bravo"],
+        "to_parking": ["Bravo", "Alpha"]
+      }
+    },
+    {
+      "icao": "XRMF",
+      "name": "Mozdok",
+      "kind": "military",
+      "airspace": "military",
+      "lat": 43.7917,
+      "lon": 44.6058,
+      "elev_ft": 507,
+      "runways": [
+        {"id": "08", "heading": 83, "length_ft": 7734},
+        {"id": "26", "heading": 263, "length_ft": 7734}
+      ],
+      "active_runway": "08",
+      "class_d_radius_nm": 4.0,
+      "taxi": {
+        "apron": ["Alpha"],
+        "to_runway_08": ["Alpha"],
+        "to_runway_26": ["Alpha"],
+        "to_parking": ["Alpha"]
+      }
+    }
+  ]
+}

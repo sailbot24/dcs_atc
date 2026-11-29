@@ -1,0 +1,802 @@
+from __future__ import annotations
+
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from app.logging_config import get_logger, log_path, setup_logging, tail_log
+from app.platform import Platform
+from bridge.ingest import TelemetryIngest
+from bridge.install import BRIDGE_VERSION, ensure_all_bridges, install_bridge
+from data.loader import load_theater
+from data.packages import load_packages
+from dtc.aircraft import get_aircraft
+from dtc.export import export_package, write_to_saved_games
+from dtc.package import build_cas_waypoints
+from jtac.observer import pick_observer_site
+from radio.discipline import RadioDiscipline
+from radio.router import Station
+
+log = get_logger("session")
+
+
+@dataclass
+class LogEntry:
+    ts: float
+    kind: str
+    text: str
+
+
+class ControlSession:
+    """In-memory session backing the web control app."""
+
+    def __init__(self) -> None:
+        self.lock = threading.RLock()
+        self.theater = "caucasus"
+        self.callsign = "Colt 11"
+        self.aircraft_id = "A-10C_2"
+        self.profile = "DCS"
+        self.freq_mhz = 249.5
+        self.radio1_mhz: float | None = None
+        self.radio2_mhz: float | None = None
+        self.active_radio = 1  # 1 | 2 — which COM TX uses
+        self.kneeboard = True
+        self.asr_enabled = False
+        self.tts_enabled = False
+        self.platform: Platform | None = None
+        self.ingest: TelemetryIngest | None = None
+        self.telemetry_mode = "idle"  # idle | listening | replay
+        self.log: list[LogEntry] = []
+        self.last_waypoints: list[dict[str, Any]] = []
+        self.last_package_meta: dict[str, Any] = {}
+        self.discipline = RadioDiscipline.from_env()
+        self.bridge_status: dict[str, Any] = {}
+        setup_logging()
+        self._ensure_bridge()
+        self._ensure_platform()
+
+    def _ensure_bridge(self) -> dict[str, Any]:
+        try:
+            self.bridge_status = ensure_all_bridges(preferred=self.profile)
+            log.info(
+                "bridge ensure ok=%s updated=%s version=%s profiles=%s",
+                self.bridge_status.get("bridge_ok"),
+                self.bridge_status.get("updated_any"),
+                self.bridge_status.get("bridge_version"),
+                [p.get("profile") for p in self.bridge_status.get("profiles") or []],
+            )
+        except OSError as exc:
+            log.exception("bridge ensure failed: %s", exc)
+            self.bridge_status = {
+                "bridge_version": BRIDGE_VERSION,
+                "bridge_ok": False,
+                "error": str(exc),
+                "profiles": [],
+            }
+        return self.bridge_status
+
+    def _log(self, kind: str, text: str) -> None:
+        self.log.append(LogEntry(ts=time.time(), kind=kind, text=text))
+        self.log = self.log[-200:]
+        level = log.info
+        if kind in {"error", "fail"}:
+            level = log.error
+        elif kind in {"telemetry", "system"}:
+            level = log.info
+        elif kind in {"pilot", "radio"}:
+            level = log.info
+        else:
+            level = log.debug
+        level("[%s] %s", kind, text)
+
+    def _ensure_platform(self) -> Platform:
+        with self.lock:
+            if self.platform is None:
+                self.platform = Platform(
+                    theater=self.theater,
+                    callsign=self.callsign,
+                    aircraft_id=self.aircraft_id,
+                    dcs_profile=self.profile,
+                    kneeboard=self.kneeboard,
+                    enable_asr=self.asr_enabled,
+                    prefer_pocket_tts=self.tts_enabled,
+                    discipline=self.discipline,
+                )
+                self.platform.set_tuned_freq(self.freq_mhz)
+                self._write_cockpit_hint()
+                self._log("system", f"Session ready · {self.aircraft_id} · {self.callsign}")
+            return self.platform
+
+    def _write_cockpit_hint(self) -> None:
+        try:
+            from bridge.install import write_cockpit_hint
+
+            write_cockpit_hint(self.aircraft_id, profile=self.profile)
+        except OSError:
+            pass
+
+    def _sync_radios_from_world(self) -> None:
+        """Pull COM1/COM2 channels from jet telemetry when available."""
+        p = self.platform
+        if p is None:
+            return
+        own = p.world.ownship
+        r1 = own.radio1_mhz if own is not None else None
+        r2 = own.radio2_mhz if own is not None else None
+        if r1 is None and r2 is None:
+            r1, r2 = p.world._radio_pair(p.world.radios)  # noqa: SLF001
+        if r1 is not None:
+            self.radio1_mhz = r1
+        if r2 is not None:
+            self.radio2_mhz = r2
+        active = self.radio1_mhz if self.active_radio == 1 else self.radio2_mhz
+        if active is not None:
+            self.freq_mhz = active
+            p.set_tuned_freq(active)
+
+    def active_freq_mhz(self) -> float:
+        self._sync_radios_from_world()
+        if self.active_radio == 2 and self.radio2_mhz is not None:
+            return float(self.radio2_mhz)
+        if self.radio1_mhz is not None:
+            return float(self.radio1_mhz)
+        return float(self.freq_mhz)
+
+    def snapshot(self) -> dict[str, Any]:
+        with self.lock:
+            p = self._ensure_platform()
+            self._sync_radios_from_world()
+            jet = get_aircraft(self.aircraft_id) or {"id": self.aircraft_id, "name": self.aircraft_id}
+            freq = self.active_freq_mhz()
+            station = p.router.station_for_freq(freq)
+            own = p.world.ownship
+            kb_paths = [str(x) for x in (p.kneeboard.last_paths or [])]
+            return {
+                "theater": self.theater,
+                "callsign": self.callsign,
+                "aircraft": jet,
+                "profile": self.profile,
+                "freq_mhz": freq,
+                "radio1_mhz": self.radio1_mhz,
+                "radio2_mhz": self.radio2_mhz,
+                "active_radio": self.active_radio,
+                "radios_source": "jet" if (self.radio1_mhz or self.radio2_mhz) else "manual",
+                "discipline": self.discipline.as_dict(),
+                "bridge_version": BRIDGE_VERSION,
+                "bridge_ok": bool(self.bridge_status.get("bridge_ok")),
+                "bridge": self.bridge_status,
+                "log_path": str(log_path()) if log_path() else None,
+                "active_task": (
+                    None
+                    if not p.awacs.director.active_task
+                    else p.awacs.director.active_task.as_dict()
+                ),
+                "kneeboard_enabled": self.kneeboard,
+                "kneeboard_brief": p.kneeboard.brief_number,
+                "kneeboard_paths": kb_paths,
+                "telemetry_mode": self.telemetry_mode,
+                "station": None
+                if station is None
+                else {
+                    "callsign": station.callsign,
+                    "facility": station.facility,
+                    "agency": station.agency,
+                    "frequency_mhz": station.frequency_mhz,
+                },
+                "atis": self._atis_tune_info(freq, p),
+                "ownship": None
+                if own is None
+                else {
+                    "callsign": own.callsign,
+                    "lat": own.lat,
+                    "lon": own.lon,
+                    "alt_ft": own.alt_ft,
+                    "heading_deg": own.heading_deg,
+                    "on_ground": own.on_ground,
+                    "radio1_mhz": own.radio1_mhz,
+                    "radio2_mhz": own.radio2_mhz,
+                },
+                "tracks": len(p.world.tracks),
+                "voice": {
+                    "mode": "ptt+text",
+                    "asr_enabled": self.asr_enabled,
+                    "tts_enabled": self.tts_enabled,
+                    "asr_backend": "faster-whisper int8 (local)" if self.asr_enabled else "off",
+                    "tts_backend": "pocket-tts (local stream)" if self.tts_enabled else "silent/template",
+                    "nlu": "constrained grammar (no LLM on hot path)",
+                    "web_note": "PTT binds live under Settings (COM1/COM2 key or HOTAS). Hold to TX on that radio; jet channels when telemetry is live. ATIS auto-plays while tuned.",
+                },
+                "log": [{"ts": e.ts, "kind": e.kind, "text": e.text} for e in self.log[-50:]],
+            }
+
+    def map_snapshot(self) -> dict[str, Any]:
+        with self.lock:
+            p = self._ensure_platform()
+            theater = p.theater
+            agencies = theater["agencies"]
+            friendly = int(agencies.get("jtac", {}).get("friendly_coalition", 2))
+            bull = agencies.get("awacs", {}).get("bullseye") or {}
+            jtac = agencies.get("jtac", {})
+            packages = load_packages(self.theater)
+            own = p.world.ownship
+            tracks = []
+            for t in p.world.tracks.values():
+                # Skip duplicate of ownship when ids match or same human near ownship
+                if own and (
+                    t.id == own.unit_key
+                    or (t.human and abs(t.lat - own.lat) < 1e-4 and abs(t.lon - own.lon) < 1e-4)
+                ):
+                    continue
+                side = "unknown"
+                if t.coalition_id is not None:
+                    side = "friendly" if int(t.coalition_id) == friendly else "hostile"
+                tracks.append(
+                    {
+                        "id": t.id,
+                        "name": t.name,
+                        "lat": t.lat,
+                        "lon": t.lon,
+                        "alt_ft": t.alt_ft,
+                        "heading_deg": t.heading_deg,
+                        "kind": t.kind,
+                        "side": side,
+                        "coalition_id": t.coalition_id,
+                        "human": t.human,
+                    }
+                )
+            return {
+                "theater": self.theater,
+                "map": theater.get("map") or {},
+                "airports": [
+                    {
+                        "icao": a["icao"],
+                        "name": a["name"],
+                        "kind": a.get("kind", "civilian"),
+                        "airspace": a.get("airspace")
+                        or ("military" if a.get("kind") == "military" else "class_d"),
+                        "lat": a["lat"],
+                        "lon": a["lon"],
+                        "elev_ft": a.get("elev_ft", 0),
+                        "active_runway": a.get("active_runway"),
+                    }
+                    for a in theater["airports"]["airports"]
+                ],
+                "stations": [
+                    {
+                        "callsign": s.callsign,
+                        "facility": s.facility,
+                        "agency": s.agency,
+                        "frequency_mhz": s.frequency_mhz,
+                        "airport_icao": s.airport_icao,
+                    }
+                    for s in p.router.stations
+                ],
+                "navaids": [
+                    {
+                        "id": n["id"],
+                        "name": n.get("name"),
+                        "type": n.get("type"),
+                        "lat": n["lat"],
+                        "lon": n["lon"],
+                    }
+                    for n in theater["navdata"].get("navaids", [])
+                    if "lat" in n and "lon" in n
+                ],
+                "bullseye": {"lat": bull["lat"], "lon": bull["lon"]} if bull else None,
+                "jtac_ip": {
+                    "name": jtac.get("ip_name", "IP"),
+                    "lat": jtac["ip"]["lat"],
+                    "lon": jtac["ip"]["lon"],
+                }
+                if jtac.get("ip")
+                else None,
+                "packages": [
+                    {
+                        "id": pkg.get("id"),
+                        "name": pkg.get("name"),
+                        "ip": pkg.get("ip"),
+                        "ip_name": pkg.get("ip_name"),
+                        "default_target": pkg.get("default_target"),
+                    }
+                    for pkg in packages
+                ],
+                "ownship": None
+                if own is None
+                else {
+                    "callsign": own.callsign,
+                    "lat": own.lat,
+                    "lon": own.lon,
+                    "alt_ft": own.alt_ft,
+                    "heading_deg": own.heading_deg,
+                    "on_ground": own.on_ground,
+                },
+                "tracks": tracks,
+                "waypoints": list(self.last_waypoints),
+                "package_meta": dict(self.last_package_meta),
+                "friendly_coalition": friendly,
+                "mission_airdromes": [
+                    {
+                        "id": str(a.get("id") or a.get("name") or i),
+                        "name": str(a.get("name") or f"AD{i}"),
+                        "lat": float(a.get("lat") or 0.0),
+                        "lon": float(a.get("lon") or 0.0),
+                        "alt_ft": float(a.get("alt") or 0.0) * 3.28084,
+                        "heading_deg": float(a.get("heading_deg") or 0.0),
+                    }
+                    for i, a in enumerate(p.world.airdromes or [])
+                    if a.get("lat") is not None and a.get("lon") is not None
+                ],
+                "weather": dict(p.world.weather or {}),
+                "radios": dict(p.world.radios or {}),
+                "mission": {
+                    "name": p.world.mission_name or p.mission_name,
+                    "source": (
+                        "live"
+                        if (
+                            p.world.updated_at
+                            and (time.time() - p.world.updated_at) < 2.5
+                            and self.telemetry_mode == "listening"
+                        )
+                        else ("replay" if p.world.updated_at else "none")
+                    ),
+                    "has_picture": bool(tracks or p.world.airdromes or own),
+                },
+                "jtac_observers": [s.as_dict() for s in p.jtac.scan_sites(p.world)],
+                "jtac_observer_radius_nm": p.jtac.observer_radius_nm,
+                # Map defaults to mission picture; package planning is opt-in in the UI
+                "show_package_default": False,
+                "airports_catalog": p.airport_catalog(),
+                "live": {
+                    "telemetry_mode": self.telemetry_mode,
+                    "model_time": p.world.model_time,
+                    "updated_at": p.world.updated_at,
+                    "age_s": (time.time() - p.world.updated_at) if p.world.updated_at else None,
+                    "fresh": bool(
+                        p.world.updated_at
+                        and (time.time() - p.world.updated_at) < 2.5
+                        and self.telemetry_mode == "listening"
+                    ),
+                    "track_count": len(tracks),
+                    "airdrome_count": len(p.world.airdromes or []),
+                    "mission_name": p.world.mission_name or p.mission_name,
+                },
+            }
+
+    def configure(self, req: dict[str, Any]) -> dict[str, Any]:
+        with self.lock:
+            restart = False
+            if "theater" in req and req["theater"] != self.theater:
+                self.theater = str(req["theater"])
+                restart = True
+            if "callsign" in req:
+                self.callsign = str(req["callsign"])
+            if "profile" in req:
+                new_profile = str(req["profile"])
+                if new_profile != self.profile:
+                    self.profile = new_profile
+                    self._ensure_bridge()
+            if "kneeboard" in req:
+                self.kneeboard = bool(req["kneeboard"])
+            if "aircraft" in req:
+                self.aircraft_id = str(req["aircraft"])
+            if "discipline" in req and req["discipline"] is not None:
+                self.discipline = RadioDiscipline.from_value(str(req["discipline"]))
+                if self.platform is not None:
+                    self.platform.set_discipline(self.discipline)
+            if "active_radio" in req:
+                ar = int(req["active_radio"])
+                if ar in (1, 2):
+                    self.active_radio = ar
+            if "profile" in req and req["profile"] != self.profile:
+                # profile handled below; re-ensure bridge for new profile
+                pass
+            if "radio1_mhz" in req and req["radio1_mhz"] is not None:
+                self.radio1_mhz = float(req["radio1_mhz"])
+            if "radio2_mhz" in req and req["radio2_mhz"] is not None:
+                self.radio2_mhz = float(req["radio2_mhz"])
+            if "freq_mhz" in req and req["freq_mhz"] is not None:
+                # Manual override lands on the active COM when jet not feeding
+                self.freq_mhz = float(req["freq_mhz"])
+                if self.active_radio == 2:
+                    self.radio2_mhz = self.freq_mhz
+                else:
+                    self.radio1_mhz = self.freq_mhz
+            voice_changed = False
+            if "asr_enabled" in req:
+                self.asr_enabled = bool(req["asr_enabled"])
+                voice_changed = True
+            if "tts_enabled" in req:
+                self.tts_enabled = bool(req["tts_enabled"])
+                voice_changed = True
+
+            if restart or self.platform is None:
+                self.platform = None
+                self._ensure_platform()
+            else:
+                assert self.platform is not None
+                self.platform.router.pilot_callsign = self.callsign
+                self.platform.set_aircraft(self.aircraft_id, profile=self.profile)
+                self.platform.kneeboard.configure(enabled=self.kneeboard)
+                if voice_changed:
+                    self.platform.configure_speech(
+                        enable_asr=self.asr_enabled,
+                        prefer_pocket_tts=self.tts_enabled,
+                    )
+            self._write_cockpit_hint()
+            freq = self.active_freq_mhz()
+            self.platform.set_tuned_freq(freq)
+            self._log(
+                "system",
+                f"Configured {self.aircraft_id} / {self.callsign} · COM{self.active_radio} "
+                f"{freq:.3f} (ASR={'on' if self.asr_enabled else 'off'} TTS={'on' if self.tts_enabled else 'off'})",
+            )
+            return self.snapshot()
+
+    def stations(self) -> list[dict[str, Any]]:
+        p = self._ensure_platform()
+        return [
+            {
+                "callsign": s.callsign,
+                "facility": s.facility,
+                "agency": s.agency,
+                "frequency_mhz": s.frequency_mhz,
+                "airport_icao": s.airport_icao,
+            }
+            for s in p.router.stations
+        ]
+
+    def _atis_station(self, freq_mhz: float, p: Platform | None = None) -> Station | None:
+        plat = p or self._ensure_platform()
+        for s in plat.router.stations:
+            if s.facility.upper() == "ATIS" and abs(float(s.frequency_mhz) - float(freq_mhz)) < 0.001:
+                return s
+        return None
+
+    def _atis_tune_info(self, freq_mhz: float, p: Platform) -> dict[str, Any] | None:
+        st = self._atis_station(freq_mhz, p)
+        if st is None:
+            return None
+        eng = p.atc_by_icao.get(st.airport_icao or "") or p.atc
+        letter = "G"
+        if self.callsign in eng.states:
+            letter = eng.states[self.callsign].atis_letter
+        elif eng.states:
+            letter = next(iter(eng.states.values())).atis_letter
+        else:
+            letter = eng._state(self.callsign).atis_letter  # noqa: SLF001
+        return {
+            "tuned": True,
+            "freq_mhz": float(st.frequency_mhz),
+            "callsign": st.callsign,
+            "icao": st.airport_icao,
+            "letter": letter,
+            "airport": eng.airport_name,
+        }
+
+    def atis_for_freq(self, freq_mhz: float | None = None) -> dict[str, Any] | None:
+        """Build spoken ATIS for a frequency (active COM if omitted)."""
+        with self.lock:
+            p = self._ensure_platform()
+            freq = float(freq_mhz) if freq_mhz is not None else self.active_freq_mhz()
+            station = self._atis_station(freq, p)
+            if station is None:
+                return None
+            if not self.tts_enabled:
+                self.tts_enabled = True
+                p.configure_speech(enable_asr=self.asr_enabled, prefer_pocket_tts=True)
+                self._log("system", "ATIS armed local TTS")
+
+            eng = p.atc_by_icao.get(station.airport_icao or "") or p.atc
+            msg = eng.build_atis(p.world, station_callsign=station.callsign, callsign=self.callsign)
+            msg = p.speech._render(msg)  # noqa: SLF001
+            audio, _ttfb = p.speech.tts.speak(msg.text)
+            from speech.pipeline import SpeechResult
+            from speech.metrics import LatencyStats
+            from radio.contracts import Intent, IntentName
+
+            result = SpeechResult(
+                transcript="[ATIS listen]",
+                intent=Intent(name=IntentName.UNKNOWN, callsign=self.callsign, transcript="atis"),
+                message=msg,
+                latency=LatencyStats(),
+                audio=audio,
+                sample_rate=p.speech.tts.sample_rate,
+            )
+            letter = eng._state(self.callsign).atis_letter  # noqa: SLF001
+            payload = {
+                "station": {
+                    "callsign": station.callsign,
+                    "facility": station.facility,
+                    "frequency_mhz": station.frequency_mhz,
+                    "airport_icao": station.airport_icao,
+                },
+                "text": msg.text,
+                "reply": msg.text,
+                "letter": letter,
+                "icao": station.airport_icao,
+                "airport": eng.airport_name,
+                "freq_mhz": float(station.frequency_mhz),
+            }
+            log.info("ATIS broadcast %s %s letter=%s", station.callsign, station.frequency_mhz, letter)
+            return self._attach_reply_audio(payload, result)
+
+    def transmit(self, text: str, freq_mhz: float | None = None) -> dict[str, Any]:
+        with self.lock:
+            p = self._ensure_platform()
+            if not self.tts_enabled:
+                self.tts_enabled = True
+                p.configure_speech(
+                    enable_asr=self.asr_enabled,
+                    prefer_pocket_tts=True,
+                )
+                self._log("system", "Text TX armed local TTS")
+            freq = float(freq_mhz) if freq_mhz is not None else self.active_freq_mhz()
+            self.freq_mhz = freq
+            p.set_tuned_freq(freq)
+            self._log("pilot", f"[COM{self.active_radio} {freq:.3f}] {text}")
+            log.info(
+                "TX text com=%s freq=%.3f discipline=%s text=%r",
+                self.active_radio,
+                freq,
+                self.discipline.name,
+                text[:240],
+            )
+            result = p.speech.handle_text(text, freq_mhz=freq)
+            log.info(
+                "RX text intent=%s facility=%s reply=%r latency_ms=%.1f",
+                result.intent.name.value,
+                result.message.facility,
+                (result.message.text or "")[:240],
+                result.latency.total_ms,
+            )
+            return self._attach_reply_audio(self._finish_radio(result), result)
+
+    def transmit_audio(
+        self,
+        audio: Any,
+        sample_rate: int = 16000,
+        freq_mhz: float | None = None,
+        *,
+        arm_voice: bool = True,
+    ) -> dict[str, Any]:
+        """Browser / PTT path: PCM → ASR → NLU → engines → TTS WAV."""
+        import numpy as np
+
+        from speech.audio_io import resample_mono
+
+        with self.lock:
+            p = self._ensure_platform()
+            if arm_voice and (not self.asr_enabled or not self.tts_enabled):
+                self.asr_enabled = True
+                self.tts_enabled = True
+                p.configure_speech(enable_asr=True, prefer_pocket_tts=True)
+                self._log("system", "PTT armed local ASR + TTS")
+            freq = float(freq_mhz) if freq_mhz is not None else self.active_freq_mhz()
+            self.freq_mhz = freq
+            p.set_tuned_freq(freq)
+
+            pcm = np.asarray(audio, dtype=np.float32).reshape(-1)
+            if sample_rate != 16000:
+                pcm = resample_mono(pcm, sample_rate, 16000)
+                sample_rate = 16000
+            if len(pcm) < int(0.15 * sample_rate):
+                raise ValueError("PTT clip too short")
+
+            log.info(
+                "TX audio com=%s freq=%.3f samples=%d sr=%d",
+                self.active_radio,
+                freq,
+                len(pcm),
+                sample_rate,
+            )
+            result = p.speech.handle_audio(pcm, sample_rate=sample_rate, freq_mhz=freq)
+            if not (result.transcript or "").strip():
+                log.warning("PTT: no speech detected (asr_ms=%.1f)", result.latency.asr_ms)
+                raise ValueError("no speech detected")
+            log.info(
+                "RX audio transcript=%r intent=%s facility=%s reply=%r asr_ms=%.1f total_ms=%.1f",
+                (result.transcript or "")[:240],
+                result.intent.name.value,
+                result.message.facility,
+                (result.message.text or "")[:240],
+                result.latency.asr_ms,
+                result.latency.total_ms,
+            )
+            return self._attach_reply_audio(self._finish_radio(result), result)
+
+    def _attach_reply_audio(self, payload: dict[str, Any], result: Any) -> dict[str, Any]:
+        import base64
+
+        import numpy as np
+
+        from speech.audio_io import float_to_wav_bytes
+
+        wav = float_to_wav_bytes(
+            result.audio if result.audio is not None else np.zeros(0, dtype=np.float32),
+            result.sample_rate or 24000,
+        )
+        payload["audio_wav_b64"] = base64.b64encode(wav).decode("ascii")
+        payload["audio_sample_rate"] = int(result.sample_rate or 24000)
+        return payload
+
+    def _finish_radio(self, result: Any) -> dict[str, Any]:
+        p = self._ensure_platform()
+        reply = result.message.text
+        self._log("pilot", result.transcript)
+        self._log("radio", f"{result.message.facility}: {reply}")
+        kb = []
+        if p.jtac.last_kneeboard_paths:
+            kb = [str(x) for x in p.jtac.last_kneeboard_paths]
+            self._log("kneeboard", f"Updated brief #{p.kneeboard.brief_number}")
+            p.jtac.last_kneeboard_paths = []
+        return {
+            "transcript": result.transcript,
+            "intent": result.intent.name.value,
+            "reply": reply,
+            "facility": result.message.facility,
+            "expect_readback": result.message.expect_readback,
+            "latency": result.latency.as_dict(),
+            "kneeboard_paths": kb,
+            "state": self.snapshot(),
+        }
+
+    def generate_package(self, req: dict[str, Any]) -> dict[str, Any]:
+        packages = load_packages(self.theater)
+        pkg = packages[int(req.get("package_index", 0))]
+        bull = None
+        if req.get("include_bullseye"):
+            bull = load_theater(self.theater)["agencies"]["awacs"]["bullseye"]
+
+        lat = req.get("lat")
+        lon = req.get("lon")
+        elev = req.get("elev_ft", 0)
+        target_name = str(req.get("target_name") or "TGT")
+        auto_target = False
+        if lat is None or lon is None or lat == "" or lon == "":
+            p = self._ensure_platform()
+            site = getattr(p.world, "active_cas_site", None) or pick_observer_site(
+                p.world,
+                friendly_coalition=p.jtac.friendly_coalition,
+                radius_nm=p.jtac.observer_radius_nm,
+            )
+            if site is None:
+                raise ValueError("No observer/target available for auto package")
+            lat = site.target.lat
+            lon = site.target.lon
+            elev = site.target.alt_ft
+            target_name = site.target.name or target_name
+            auto_target = True
+            p.world.active_cas_site = site
+
+        wps, meta = build_cas_waypoints(
+            package=pkg,
+            target_lat=float(lat),
+            target_lon=float(lon),
+            target_elev_ft=float(elev or 0),
+            target_name=target_name,
+            theater=self.theater.title(),
+            include_bullseye=bool(req.get("include_bullseye")),
+            bullseye=bull,
+            include_hold=bool(req.get("include_hold", True)),
+        )
+        meta["auto_target"] = auto_target
+        jet = get_aircraft(self.aircraft_id)
+        meta["aircraft"] = self.aircraft_id
+        meta["aircraft_name"] = (jet or {}).get("name", self.aircraft_id)
+        meta["dcs_profile"] = self.profile
+        meta["callsign"] = self.callsign
+        wdicts = [w.as_dict() for w in wps]
+        with self.lock:
+            self.last_waypoints = wdicts
+            self.last_package_meta = dict(meta)
+        return {
+            "waypoints": wdicts,
+            "meta": meta,
+            "aircraft_profile": jet,
+        }
+
+    def export_package(self, req: dict[str, Any]) -> dict[str, Any]:
+        gen = self.generate_package(req)
+        from dtc.package import CasWaypoint
+
+        wps = [CasWaypoint(**w) for w in gen["waypoints"]]
+        meta = gen["meta"]
+        files = export_package(
+            wps,
+            meta,
+            aircraft=self.aircraft_id,
+            theater=self.theater.title(),
+        )
+        written = write_to_saved_games(
+            files,
+            profile=self.profile,
+            also_local=Path("exports"),
+        )
+        self._log("export", f"Wrote {len(written)} files for {self.aircraft_id}")
+        return {"written": [str(p) for p in written], "files": list(files.keys()), "meta": meta}
+
+    def start_telemetry(self, port: int = 19090) -> dict[str, Any]:
+        with self.lock:
+            p = self._ensure_platform()
+            if self.ingest:
+                self.ingest.stop()
+            def _on_frame(frame):
+                p.world.apply_frame(frame)
+                if frame.seq % 25 == 0:
+                    o = p.world.ownship
+                    log.debug(
+                        "telemetry seq=%s tracks=%d ownship=%s fuel_kg=%s weapons=%s r1=%s r2=%s",
+                        frame.seq,
+                        len(p.world.tracks),
+                        None if o is None else o.callsign,
+                        None if o is None else o.fuel_kg,
+                        None if o is None else o.weapons_tag,
+                        None if o is None else o.radio1_mhz,
+                        None if o is None else o.radio2_mhz,
+                    )
+
+            self.ingest = TelemetryIngest(port=port, on_frame=_on_frame)
+            self.ingest.start()
+            self.telemetry_mode = "listening"
+            self._log("telemetry", f"Listening UDP :{port}")
+            return self.snapshot()
+
+    def stop_telemetry(self) -> dict[str, Any]:
+        with self.lock:
+            if self.ingest:
+                self.ingest.stop()
+                self.ingest = None
+            self.telemetry_mode = "idle"
+            self._log("telemetry", "Stopped")
+            return self.snapshot()
+
+    def replay_telemetry(self, path: str) -> dict[str, Any]:
+        with self.lock:
+            p = self._ensure_platform()
+            ingest = TelemetryIngest(on_frame=p.world.apply_frame)
+            frames = list(ingest.replay_file(path, realtime=False))
+            self.telemetry_mode = "idle"
+            self._log("telemetry", f"Replayed {len(frames)} frames from {path}")
+            return self.snapshot()
+
+    def install_dcs_bridge(self) -> dict[str, Any]:
+        written = install_bridge(profile=self.profile)
+        self.bridge_status = ensure_all_bridges(preferred=self.profile)
+        self._log("system", f"Installed DCS bridge v{BRIDGE_VERSION} into profile {self.profile}")
+        return {
+            "written": {k: str(v) for k, v in written.items()},
+            "bridge_version": BRIDGE_VERSION,
+            "bridge": self.bridge_status,
+        }
+
+    def diagnostic_logs(self, n: int = 200) -> dict[str, Any]:
+        return {
+            **tail_log(n),
+            "session_log": [
+                {"ts": e.ts, "kind": e.kind, "text": e.text} for e in self.log[-n:]
+            ],
+        }
+
+    def reset_sortie(self, *, keep_picture: bool = True, clear_log: bool = True) -> dict[str, Any]:
+        """
+        Clear radio/mission history so a respawn or retry starts clean.
+        Keeps aircraft, freqs, telemetry listener, and discipline settings.
+        """
+        with self.lock:
+            p = self._ensure_platform()
+            p.reset_sortie(keep_picture=keep_picture)
+            self.last_waypoints = []
+            self.last_package_meta = {}
+            if clear_log:
+                self.log = []
+            self._log(
+                "system",
+                f"Sortie reset (keep_picture={keep_picture}) — ATC/AWACS/JTAC/IFR history cleared",
+            )
+            log.info("sortie reset keep_picture=%s clear_log=%s", keep_picture, clear_log)
+            return self.snapshot()
+
+
+SESSION = ControlSession()

@@ -1,0 +1,65 @@
+{
+  "AWACS": {
+    "check_in_ack": [
+      "{callsign}, {facility}, copy check-in.",
+      "{callsign}, {facility}, roger check-in."
+    ],
+    "task_cap": [
+      "{callsign}, {facility}, tasking CAP. Hostile BRAA {bearing}, {range_nm}, angels {angels}, {aspect}.",
+      "{callsign}, {facility}, proceed CAP. Nearest group BRAA {bearing} for {range_nm}, angels {angels}, {aspect}, hostile."
+    ],
+    "task_cas": [
+      "{callsign}, {facility}, tasking CAS. Contact {jtac} on {jtac_freq:.3f} for {target_name}.",
+      "{callsign}, {facility}, push CAS. {jtac} has eyes on {target_name}, contact {jtac_freq:.3f}."
+    ],
+    "task_rtb": [
+      "{callsign}, {facility}, advise bingo. Recommend RTB, fuel state low.",
+      "{callsign}, {facility}, fuel critical for tasking, RTB."
+    ],
+    "picture": [
+      "{callsign}, {facility}, {picture_text}"
+    ],
+    "bogey_dope": [
+      "{callsign}, {facility}, {braa_text}"
+    ],
+    "go_ahead": [
+      "{callsign}, {facility}, go ahead.",
+      "{callsign}, {facility}, send it."
+    ]
+  },
+  "TOWER": {
+    "takeoff_handoff_awacs": [
+      "{callsign}, {facility}, runway {runway}, cleared for takeoff.{wind_txt} Contact {next} {freq:.3f}.",
+      "{callsign}, {facility}, runway {runway}, cleared for takeoff.{wind_txt} Switch {next} {freq:.3f}."
+    ],
+    "takeoff": [
+      "{callsign}, {facility}, runway {runway}, cleared for takeoff.{wind_txt}"
+    ]
+  },
+  "GROUND": {
+    "startup": [
+      "{callsign}, {facility}, startup approved.",
+      "{callsign}, {facility}, you are cleared to start."
+    ],
+    "taxi": [
+      "{callsign}, {facility}, taxi via {route}, hold short runway {runway}.",
+      "{callsign}, {facility}, taxi to runway {runway} via {route}, hold short runway {runway}."
+    ]
+  },
+  "JTAC": {
+    "check_in": [
+      "{callsign}, {facility}, copy check-in, available for CAS, playtime {playtime_min} minutes.",
+      "{callsign}, {facility}, roger, playtime {playtime_min}, stand by for tasking."
+    ],
+    "hold_tasking": [
+      "{callsign}, {facility}, hold for tasking.",
+      "{callsign}, {facility}, standby, working a target."
+    ]
+  },
+  "ATIS": {
+    "atis": [
+      "{atis_body}",
+      "{airport} information {letter}. Time {zulu} Zulu. Runway {runway}. Wind {wind}. QNH {qnh}."
+    ]
+  }
+}

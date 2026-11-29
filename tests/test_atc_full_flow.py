@@ -1,0 +1,75 @@
+from app.platform import Platform
+from radio.contracts import IntentName
+
+
+def test_civilian_gate_to_gate_batumi():
+    p = Platform(kneeboard=False, callsign="Viper 11")
+
+    p.set_tuned_freq(131.825)
+    atis = p.speech.handle_text("Batumi Information", freq_mhz=131.825)
+    assert "information" in atis.message.text.lower()
+    assert "qnh" in atis.message.text.lower()
+
+    p.set_tuned_freq(130.0)
+    start = p.speech.handle_text("Batumi Ground, Viper 11, request startup", freq_mhz=130.0)
+    assert start.intent.name == IntentName.REQUEST_STARTUP
+    assert "startup approved" in start.message.text.lower()
+
+    push = p.speech.handle_text("Batumi Ground, Viper 11, request pushback", freq_mhz=130.0)
+    assert push.intent.name == IntentName.REQUEST_PUSHBACK
+    assert "pushback" in push.message.text.lower()
+
+    taxi = p.speech.handle_text("Batumi Ground, Viper 11, request taxi", freq_mhz=130.0)
+    assert "hold short" in taxi.message.text.lower()
+    assert taxi.message.clearance and taxi.message.clearance.hold_short
+
+    p.set_tuned_freq(131.0)
+    to = p.speech.handle_text("Batumi Tower, Viper 11, ready for departure", freq_mhz=131.0)
+    assert "cleared for takeoff" in to.message.text.lower()
+
+    land = p.speech.handle_text("Batumi Tower, Viper 11, request landing", freq_mhz=131.0)
+    assert "cleared to land" in land.message.text.lower()
+
+    p.set_tuned_freq(130.0)
+    park = p.speech.handle_text("Batumi Ground, Viper 11, taxi to parking", freq_mhz=130.0)
+    assert park.intent.name == IntentName.REQUEST_TAXI_PARKING
+    assert "parking" in park.message.text.lower()
+
+
+def test_military_senaki_line_up_then_takeoff():
+    p = Platform(kneeboard=False, callsign="Colt 11")
+    eng = p.atc_by_icao["UGKS"]
+    assert eng.kind == "military"
+
+    p.set_tuned_freq(138.0)
+    taxi = p.speech.handle_text("Senaki Ground, Colt 11, request taxi", freq_mhz=138.0)
+    assert "hold short" in taxi.message.text.lower()
+    assert "taxi to runway" in taxi.message.text.lower()
+
+    p.set_tuned_freq(139.0)
+    ready = p.speech.handle_text("Senaki Tower, Colt 11, holding short", freq_mhz=139.0)
+    assert "line up and wait" in ready.message.text.lower()
+
+    go = p.speech.handle_text("Senaki Tower, Colt 11, ready for takeoff", freq_mhz=139.0)
+    assert "cleared for takeoff" in go.message.text.lower()
+
+
+def test_ifr_clearance_departure_approach_kutaisi():
+    p = Platform(kneeboard=False, callsign="Viper 11")
+    p.set_tuned_freq(129.75)
+    clr = p.speech.handle_text(
+        "Batumi Clearance, Viper 11, request IFR to Kutaisi",
+        freq_mhz=129.75,
+    )
+    assert clr.intent.name == IntentName.REQUEST_IFR_CLEARANCE
+    assert "cleared to ugko" in clr.message.text.lower()
+    assert clr.message.clearance and clr.message.clearance.squawk
+
+    p.set_tuned_freq(128.5)
+    dep = p.speech.handle_text("Batumi Departure, Viper 11, radar contact", freq_mhz=128.5)
+    assert "radar contact" in dep.message.text.lower()
+
+    p.set_tuned_freq(133.0)
+    app = p.speech.handle_text("Kutaisi Approach, Viper 11, field in sight", freq_mhz=133.0)
+    assert "approach" in app.message.text.lower()
+    assert "07" in app.message.text  # Kutaisi active runway

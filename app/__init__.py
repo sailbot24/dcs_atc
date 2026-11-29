@@ -1,0 +1,1 @@
+"""Application entrypoints for DCS AI ATC."""

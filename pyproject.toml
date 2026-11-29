@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dcs-atc"
+version = "0.1.0"
+description = "Local low-latency AI ATC / AWACS / JTAC radio platform for DCS World"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "sounddevice>=0.4.6",
+  "faster-whisper>=1.0.0",
+  "pydantic>=2.6",
+  "pyyaml>=6.0",
+  "pillow>=10.0",
+  "fastapi>=0.110",
+  "uvicorn>=0.27",
+  "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+tts = ["pocket-tts>=0.1.0"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+dcs-atc = "app.main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = [
+  "bridge*",
+  "world*",
+  "radio*",
+  "speech*",
+  "atc*",
+  "ifr*",
+  "awacs*",
+  "jtac*",
+  "dtc*",
+  "kneeboard*",
+  "mission*",
+  "data*",
+  "app*",
+]
+
+[tool.setuptools.package-data]
+data = ["theaters/**/*.json", "theaters/**/*.yaml", "phraseology/**/*.json", "samples/**/*"]
+bridge = ["lua/**/*.lua"]

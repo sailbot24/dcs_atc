@@ -1,0 +1,15 @@
+{
+  "pack": "mil_nato",
+  "terms": {
+    "PICTURE": "air picture summary",
+    "BRAA": "bearing range altitude aspect",
+    "CAP": "combat air patrol",
+    "PUSH": "commence",
+    "ABORT": "abort",
+    "BINGO": "minimum fuel",
+    "RTB": "return to base",
+    "CHECK IN": "establish net",
+    "WILCO": "will comply",
+    "ROGER": "received"
+  }
+}

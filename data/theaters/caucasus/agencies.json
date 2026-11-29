@@ -1,0 +1,20 @@
+{
+  "awacs": {
+    "callsign": "Overlord",
+    "frequency_mhz": 251.0,
+    "bullseye": {"lat": 41.61, "lon": 41.60},
+    "coalition_id": 2
+  },
+  "jtac": {
+    "tasking_callsign": "Facet",
+    "terminal_callsign": "Pointer",
+    "tasking_frequency_mhz": 249.0,
+    "terminal_frequency_mhz": 249.5,
+    "friendly_coalition": 2,
+    "observer_radius_nm": 3.0,
+    "ip_name": "IP",
+    "ip": null,
+    "mark": "no mark",
+    "laser_code": null
+  }
+}

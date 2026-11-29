@@ -1,0 +1,24 @@
+{
+  "sources": [
+    {
+      "id": "alssa_brevity_2025",
+      "title": "Multi-Service Brevity Codes (ATP 1-02.1 / AFTTP 3-2.5)",
+      "date": "2025-01",
+      "url": "https://www.alssa.mil/Portals/9/Documents/mttps/sd_brevity_2025.pdf",
+      "use": "US multi-service brevity for AWACS, CAP, CAS/JTAC"
+    },
+    {
+      "id": "nato_app7e",
+      "title": "NATO APP-7(E) Joint Brevity Words",
+      "url": "https://nato.radioscanner.ru/files/article140/brevity_words_app7e_.pdf",
+      "use": "NATO military ATC / coalition brevity"
+    },
+    {
+      "id": "acp125g",
+      "title": "ACP 125(G) Radiotelephone Procedures",
+      "date": "2016-11-28",
+      "url": "https://orwg.cap.gov/media/cms/ACP125GRadioTelephoneProceduresNOV2_EFFE1A51BA783.pdf",
+      "use": "Prowords and radiotelephone procedure"
+    }
+  ]
+}

@@ -1,0 +1,268 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from atc.engine import ATCEngine
+from awacs.engine import AWACSEngine
+from data.loader import load_theater
+from dtc.aircraft import get_aircraft
+from dtc.export import A10
+from ifr.planner import IFREngine, IFRPlanner
+from jtac.engine import JTACEngine
+from kneeboard.publisher import KneeboardPublisher
+from radio.discipline import RadioDiscipline
+from radio.router import RadioRouter, Station
+from speech.asr import LocalASR
+from speech.pipeline import SpeechPipeline
+from speech.tts import LocalTTS
+from world.state import WorldState
+
+
+class Platform:
+    """Wires theater data, engines, radio router, world state, speech, live kneeboard."""
+
+    def __init__(
+        self,
+        theater: str = "caucasus",
+        enable_asr: bool = False,
+        prefer_pocket_tts: bool = False,
+        callsign: str = "Viper 11",
+        aircraft_id: str = A10,
+        dcs_profile: str = "DCS",
+        kneeboard: bool = True,
+        discipline: RadioDiscipline | str | None = None,
+    ) -> None:
+        self.theater_name = theater
+        self.theater = load_theater(theater)
+        self.world = WorldState()
+        self.router = RadioRouter()
+        self.router.pilot_callsign = callsign
+        self.dcs_profile = dcs_profile
+        self.mission_name: str | None = None
+        self.discipline = RadioDiscipline.from_value(discipline)
+
+        airports = list(self.theater["airports"]["airports"])
+        airport_meta = {a["icao"]: a for a in airports}
+
+        stations: list[Station] = []
+        for s in self.theater["frequencies"]["stations"]:
+            stations.append(
+                Station(
+                    callsign=s["callsign"],
+                    facility=s["facility"],
+                    frequency_mhz=float(s["frequency_mhz"]),
+                    agency=s["agency"],
+                    airport_icao=s.get("icao"),
+                )
+            )
+        self.router.load_stations(stations)
+
+        agencies = self.theater["agencies"]
+        aw = agencies["awacs"]
+        awacs_name = aw.get("callsign", "Overlord")
+        awacs_freq = None
+        for s in stations:
+            if s.facility.upper() == "AWACS":
+                awacs_freq = s.frequency_mhz
+                awacs_name = s.callsign
+                break
+
+        self.atc_by_icao: dict[str, ATCEngine] = {}
+        for a in airports:
+            icao = a["icao"]
+            rw = a.get("active_runway", "13")
+            taxi_out = (
+                a.get("taxi", {}).get(f"to_runway_{rw}")
+                or next(iter([v for k, v in (a.get("taxi") or {}).items() if k.startswith("to_runway")]), None)
+                or ["Alpha"]
+            )
+            taxi_in = a.get("taxi", {}).get("to_parking") or ["Alpha"]
+            dep_name, dep_freq = None, None
+            for s in stations:
+                if (s.airport_icao or "") == icao and s.facility.upper() == "DEPARTURE":
+                    dep_name, dep_freq = s.callsign, s.frequency_mhz
+                    break
+            self.atc_by_icao[icao] = ATCEngine(
+                airport_icao=icao,
+                airport_name=a["name"],
+                kind=str(a.get("kind") or "civilian"),
+                active_runway=rw,
+                taxi_out=list(taxi_out),
+                taxi_in=list(taxi_in),
+                wind=f"{int(a.get('runways', [{}])[0].get('heading', 130))} at 6",
+                dep_name=dep_name,
+                dep_freq=dep_freq,
+                awacs_name=awacs_name,
+                awacs_freq=awacs_freq,
+                discipline=self.discipline,
+            )
+
+        # Back-compat alias (Batumi)
+        self.atc = self.atc_by_icao.get("UGSB") or next(iter(self.atc_by_icao.values()))
+
+        self.ifr = IFREngine(
+            IFRPlanner(self.theater["navdata"]),
+            default_origin="UGSB",
+            stations=stations,
+            airport_meta=airport_meta,
+        )
+        jt = agencies["jtac"]
+        jtac_freq = None
+        for s in stations:
+            if s.facility.upper() in {"JTAC", "JTAC_TERMINAL"} or s.callsign.lower() == str(jt.get("terminal_callsign", "")).lower():
+                jtac_freq = s.frequency_mhz
+                break
+        if jtac_freq is None:
+            for s in stations:
+                if "pointer" in s.callsign.lower() or s.agency == "jtac":
+                    jtac_freq = s.frequency_mhz
+                    break
+
+        self.awacs = AWACSEngine(
+            callsign=aw["callsign"],
+            bullseye=(aw["bullseye"]["lat"], aw["bullseye"]["lon"]),
+            coalition_id=aw.get("coalition_id", 2),
+            jtac_callsign=jt.get("terminal_callsign", "Pointer"),
+            jtac_freq_mhz=float(jtac_freq or 138.05),
+            aircraft_id=aircraft_id,
+            discipline=self.discipline,
+        )
+
+        jet = get_aircraft(aircraft_id) or {
+            "id": aircraft_id,
+            "name": aircraft_id,
+        }
+        self.kneeboard = KneeboardPublisher(
+            aircraft_id=str(jet["id"]),
+            aircraft_name=str(jet.get("name") or jet["id"]),
+            profile=dcs_profile,
+            enabled=kneeboard,
+            also_local=Path("exports") / "kneeboard",
+        )
+
+        ip = jt.get("ip") or {}
+        self.jtac = JTACEngine(
+            tasking_callsign=jt["tasking_callsign"],
+            terminal_callsign=jt["terminal_callsign"],
+            friendly_coalition=jt.get("friendly_coalition", 2),
+            ip_name=jt.get("ip_name", "IP"),
+            ip_lat=ip.get("lat") if isinstance(ip, dict) else None,
+            ip_lon=ip.get("lon") if isinstance(ip, dict) else None,
+            mark=jt.get("mark", "no mark"),
+            laser_code=jt.get("laser_code"),
+            kneeboard=self.kneeboard if kneeboard else None,
+            observer_radius_nm=float(jt.get("observer_radius_nm", 3.0)),
+        )
+        if kneeboard:
+            self.kneeboard.seed_blank(
+                callsign=callsign,
+                tasking=jt["tasking_callsign"],
+                terminal=jt["terminal_callsign"],
+            )
+
+        def atc_handler(intent, world, station):
+            icao = station.airport_icao or "UGSB"
+            engine = self.atc_by_icao.get(icao) or self.atc
+            st = engine._state(intent.callsign or callsign)
+            if not st.taxi_route:
+                st.taxi_route = list(engine.taxi_out)
+            if not st.parking_route:
+                st.parking_route = list(engine.taxi_in)
+            return engine.handle(intent, world, station)
+
+        self.router.register_handler("atc", atc_handler)
+        self.router.register_handler("ifr", self.ifr.handle)
+        self.router.register_handler("awacs", self.awacs.handle)
+        self.router.register_handler("jtac", self.jtac.handle)
+
+        self.enable_asr = enable_asr
+        self.prefer_pocket_tts = prefer_pocket_tts
+        self.speech = SpeechPipeline(
+            router=self.router,
+            world=self.world,
+            asr=LocalASR(enabled=enable_asr),
+            tts=LocalTTS(prefer_pocket=prefer_pocket_tts),
+            discipline=self.discipline,
+        )
+
+    def configure_speech(self, *, enable_asr: bool | None = None, prefer_pocket_tts: bool | None = None) -> None:
+        if enable_asr is not None:
+            self.enable_asr = enable_asr
+        if prefer_pocket_tts is not None:
+            self.prefer_pocket_tts = prefer_pocket_tts
+        self.speech = SpeechPipeline(
+            router=self.router,
+            world=self.world,
+            asr=LocalASR(enabled=self.enable_asr),
+            tts=LocalTTS(prefer_pocket=self.prefer_pocket_tts),
+            discipline=self.discipline,
+        )
+
+    def set_discipline(self, mode: str | RadioDiscipline) -> None:
+        self.discipline = RadioDiscipline.from_value(mode)
+        for eng in self.atc_by_icao.values():
+            eng.discipline = self.discipline
+        self.awacs.discipline = self.discipline
+        self.awacs.aircraft_id = getattr(self.kneeboard, "aircraft_id", self.awacs.aircraft_id)
+        self.configure_speech()
+        if self.enable_asr or self.prefer_pocket_tts:
+            try:
+                self.speech.warm()
+            except Exception:
+                pass
+
+    def reset_sortie(self, *, keep_picture: bool = True) -> None:
+        """Clear ATC/AWACS/JTAC/IFR procedural state for respawn or a fresh try."""
+        for eng in self.atc_by_icao.values():
+            eng.reset()
+        self.awacs.director.reset()
+        self.jtac.reset()
+        self.ifr.reset()
+        self.world.reset_session(keep_picture=keep_picture)
+
+    def set_aircraft(self, aircraft_id: str, profile: str | None = None) -> None:
+        jet = get_aircraft(aircraft_id) or {"id": aircraft_id, "name": aircraft_id}
+        self.kneeboard.configure(
+            aircraft_id=str(jet["id"]),
+            aircraft_name=str(jet.get("name") or jet["id"]),
+            profile=profile or self.dcs_profile,
+        )
+        self.kneeboard.seed_blank(
+            callsign=self.router.pilot_callsign,
+            tasking=self.jtac.tasking_callsign,
+            terminal=self.jtac.terminal_callsign,
+        )
+
+    def set_tuned_freq(self, freq_mhz: float) -> None:
+        if self.world.ownship:
+            self.world.ownship.freq_mhz = freq_mhz
+        else:
+            from world.state import Ownship
+
+            self.world.ownship = Ownship(
+                unit_key="cli#1",
+                callsign=self.router.pilot_callsign,
+                lat=41.6103,
+                lon=41.5997,
+                alt_ft=32,
+                heading_deg=130,
+                on_ground=True,
+                coalition_id=2,
+                freq_mhz=freq_mhz,
+            )
+
+    def airport_catalog(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "icao": a["icao"],
+                "name": a["name"],
+                "kind": a.get("kind", "civilian"),
+                "airspace": a.get("airspace")
+                or ("military" if a.get("kind") == "military" else "class_d"),
+                "lat": a["lat"],
+                "lon": a["lon"],
+                "active_runway": a.get("active_runway"),
+            }
+            for a in self.theater["airports"]["airports"]
+        ]

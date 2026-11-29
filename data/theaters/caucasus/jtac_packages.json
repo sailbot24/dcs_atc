@@ -1,0 +1,48 @@
+{
+  "packages": [
+    {
+      "id": "steel",
+      "name": "Steel CAS",
+      "tasking_callsign": "Facet",
+      "terminal_callsign": "Pointer",
+      "tasking_frequency_mhz": 249.0,
+      "terminal_frequency_mhz": 249.5,
+      "ip_name": "IP Steel",
+      "ip": {"lat": 41.6200, "lon": 41.7000},
+      "ip_elev_ft": 500,
+      "friendly_coalition": 2,
+      "mark": "laser",
+      "laser_code": "1688",
+      "default_target": {
+        "name": "Armor_1",
+        "lat": 41.6500,
+        "lon": 41.7200,
+        "elev_ft": 279
+      },
+      "notes": "Batumi-area Type 2 CAS. A-10: export TheWay+CDU card, set TGP laser 1688, SPI TGT. Place red ground near target or edit F10 coords."
+    },
+    {
+      "id": "anvil",
+      "name": "Anvil CAS",
+      "tasking_callsign": "Facet",
+      "terminal_callsign": "Pointer",
+      "tasking_frequency_mhz": 249.0,
+      "terminal_frequency_mhz": 249.5,
+      "ip_name": "IP Anvil",
+      "ip": {"lat": 42.1500, "lon": 42.4000},
+      "ip_elev_ft": 600,
+      "ip_offset_nm": 5.0,
+      "ip_bearing_from_target": 180.0,
+      "friendly_coalition": 2,
+      "mark": "laser",
+      "laser_code": "1688",
+      "default_target": {
+        "name": "Artillery_1",
+        "lat": 42.2000,
+        "lon": 42.4500,
+        "elev_ft": 400
+      },
+      "notes": "Kutaisi-area package. Edit target to match your mission editor units."
+    }
+  ]
+}

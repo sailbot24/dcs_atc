@@ -1,0 +1,11 @@
+{
+  "name": "Caucasus",
+  "bounds": {
+    "south": 41.40,
+    "west": 37.20,
+    "north": 45.20,
+    "east": 45.20
+  },
+  "grid_deg": 0.5,
+  "notes": "Full Caucasus — 21 airfields from Anapa to Tbilisi / Beslan"
+}

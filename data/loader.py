@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+
+def theater_path(name: str = "caucasus") -> Path:
+    return Path(__file__).resolve().parent / "theaters" / name
+
+
+def load_theater(name: str = "caucasus") -> dict[str, Any]:
+    root = theater_path(name)
+    airports = _read_json(root / "airports.json")
+    frequencies = _read_json(root / "frequencies.json")
+    nav = _read_json(root / "navdata.json")
+    agencies = _read_json(root / "agencies.json")
+    map_path = root / "map.json"
+    theater_map = _read_json(map_path) if map_path.exists() else _default_map(airports)
+    return {
+        "name": name,
+        "airports": airports,
+        "frequencies": frequencies,
+        "navdata": nav,
+        "agencies": agencies,
+        "map": theater_map,
+        "root": root,
+    }
+
+
+def _default_map(airports: dict[str, Any]) -> dict[str, Any]:
+    pts = airports.get("airports") or []
+    if not pts:
+        return {
+            "name": "AO",
+            "bounds": {"south": 41.0, "west": 41.0, "north": 43.0, "east": 44.0},
+            "grid_deg": 0.5,
+        }
+    lats = [float(a["lat"]) for a in pts]
+    lons = [float(a["lon"]) for a in pts]
+    pad = 0.25
+    return {
+        "name": "AO",
+        "bounds": {
+            "south": min(lats) - pad,
+            "west": min(lons) - pad,
+            "north": max(lats) + pad,
+            "east": max(lons) + pad,
+        },
+        "grid_deg": 0.25,
+    }
+
+
+def _read_json(path: Path) -> Any:
+    with path.open("r", encoding="utf-8") as fh:
+        return json.load(fh)

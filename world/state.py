@@ -1,0 +1,368 @@
+from __future__ import annotations
+
+import math
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+from bridge.ingest import TelemetryFrame
+
+
+def _haversine_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r_nm = 3440.065
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlmb = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlmb / 2) ** 2
+    return 2 * r_nm * math.asin(min(1.0, math.sqrt(a)))
+
+
+def _bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dlmb = math.radians(lon2 - lon1)
+    y = math.sin(dlmb) * math.cos(p2)
+    x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dlmb)
+    return (math.degrees(math.atan2(y, x)) + 360.0) % 360.0
+
+
+@dataclass
+class Track:
+    id: str
+    name: str
+    coalition_id: int | None = None
+    lat: float = 0.0
+    lon: float = 0.0
+    alt_ft: float = 0.0
+    heading_deg: float = 0.0
+    human: bool = False
+    ai: bool = True
+    kind: str = "air"  # air | ground | unknown
+    raw: dict[str, Any] = field(default_factory=dict)
+    updated_at: float = field(default_factory=time.time)
+
+
+@dataclass
+class Ownship:
+    unit_key: str
+    callsign: str
+    lat: float = 0.0
+    lon: float = 0.0
+    alt_ft: float = 0.0
+    heading_deg: float = 0.0
+    on_ground: bool = True
+    coalition_id: int | None = None
+    type_name: str | None = None
+    freq_mhz: float | None = None  # active / radio 1 default
+    radio1_mhz: float | None = None
+    radio2_mhz: float | None = None
+    fuel_kg: float | None = None
+    fuel_internal_kg: float | None = None
+    fuel_external_kg: float | None = None
+    fuel_source: str | None = None
+    weapons_tag: str | None = None
+    weapons_detail: list = field(default_factory=list)
+    weapons_source: str | None = None
+
+
+@dataclass
+class ClearanceRecord:
+    id: str
+    unit_key: str
+    facility: str
+    kind: str
+    payload: dict[str, Any]
+    created_at: float = field(default_factory=time.time)
+    active: bool = True
+
+
+class WorldState:
+    """Authoritative live picture + clearance lifecycle."""
+
+    def __init__(self) -> None:
+        self.model_time: float = 0.0
+        self.ownship: Ownship | None = None
+        self.tracks: dict[str, Track] = {}
+        self.airdromes: list[dict[str, Any]] = []
+        self.weather: dict[str, Any] = {}
+        self.radios: dict[str, Any] = {}
+        self.mission_name: str | None = None
+        self.theater: str | None = None
+        self.clearances: dict[str, ClearanceRecord] = {}
+        self._unit_generation: dict[str, str] = {}
+        self.updated_at: float = 0.0
+        self.payload: dict[str, Any] = {}
+        self.active_cas_site: Any = None
+
+    def apply_frame(self, frame: TelemetryFrame) -> None:
+        self.model_time = frame.model_time
+        self.weather = frame.weather
+        self.airdromes = frame.airdromes
+        self.radios = self._normalize_radios(frame.radios)
+        self.payload = dict(getattr(frame, "payload", None) or {})
+        fuel_info = dict(getattr(frame, "fuel", None) or {})
+        if frame.mission_name:
+            self.mission_name = str(frame.mission_name)
+        if frame.theater:
+            self.theater = str(frame.theater)
+        self.updated_at = frame.received_at
+
+        own_payload = frame.ownship
+        # Fallback: if Export self-data missing, use the human unit from the picture
+        if not own_payload:
+            for u in frame.units or []:
+                if u.get("human") and u.get("lat") is not None and u.get("lon") is not None:
+                    own_payload = dict(u)
+                    own_payload.setdefault("name", u.get("name") or "PLAYER")
+                    break
+
+        if own_payload:
+            o = own_payload
+            lat = float(o.get("lat") or 0.0)
+            lon = float(o.get("lon") or 0.0)
+            if abs(lat) > 0.01 or abs(lon) > 0.01:
+                name = str(o.get("name") or "PLAYER")
+                unit_key = self._identity_key(name, o.get("group"), lat, lon)
+                prev = self.ownship
+                if prev and prev.unit_key != unit_key:
+                    self._revoke_unit(prev.unit_key)
+                r1, r2 = self._radio_pair(self.radios)
+                fuel_fields = self._fuel_fields(fuel_info, o)
+                weap_fields = self._weapons_fields(self.payload, o)
+                self.ownship = Ownship(
+                    unit_key=unit_key,
+                    callsign=self._callsign_from_name(name),
+                    lat=lat,
+                    lon=lon,
+                    alt_ft=float(o.get("alt") or 0.0) * 3.28084,
+                    heading_deg=float(o.get("heading_deg") or 0.0),
+                    on_ground=bool(o.get("on_ground", True)),
+                    coalition_id=o.get("coalition_id"),
+                    type_name=str(o.get("type")) if o.get("type") is not None else None,
+                    freq_mhz=r1 or r2,
+                    radio1_mhz=r1,
+                    radio2_mhz=r2,
+                    **fuel_fields,
+                    **weap_fields,
+                )
+
+        new_tracks: dict[str, Track] = {}
+        for u in frame.units:
+            tid = str(u.get("id") or u.get("name") or uuid.uuid4())
+            alt_m = float(u.get("alt") or 0.0)
+            # Export altitude is MSL meters; treat low non-human tracks as ground for CAS/JTAC.
+            kind = "ground" if (alt_m < 400 and not u.get("human")) else "air"
+            new_tracks[tid] = Track(
+                id=tid,
+                name=str(u.get("name") or tid),
+                coalition_id=u.get("coalition_id"),
+                lat=float(u.get("lat") or 0.0),
+                lon=float(u.get("lon") or 0.0),
+                alt_ft=alt_m * 3.28084,
+                heading_deg=float(u.get("heading_deg") or 0.0),
+                human=bool(u.get("human")),
+                ai=bool(u.get("ai", True)),
+                kind=kind,
+                raw=u,
+            )
+        self.tracks = new_tracks
+
+        # If still no ownship, synthesize from nearest human track already parsed
+        if self.ownship is None:
+            for t in new_tracks.values():
+                if t.human and (abs(t.lat) > 0.01 or abs(t.lon) > 0.01):
+                    r1, r2 = self._radio_pair(self.radios)
+                    fuel_fields = self._fuel_fields(fuel_info, frame.ownship or {})
+                    weap_fields = self._weapons_fields(self.payload, frame.ownship or {})
+                    self.ownship = Ownship(
+                        unit_key=t.id,
+                        callsign=self._callsign_from_name(t.name),
+                        lat=t.lat,
+                        lon=t.lon,
+                        alt_ft=t.alt_ft,
+                        heading_deg=t.heading_deg,
+                        on_ground=t.kind == "ground",
+                        coalition_id=t.coalition_id,
+                        type_name=str(t.raw.get("type")) if t.raw.get("type") is not None else None,
+                        freq_mhz=r1 or r2,
+                        radio1_mhz=r1,
+                        radio2_mhz=r2,
+                        **fuel_fields,
+                        **weap_fields,
+                    )
+                    break
+        if self.ownship is not None:
+            # Refresh radios / fuel / weapons every frame
+            r1, r2 = self._radio_pair(self.radios)
+            self.ownship.radio1_mhz = r1
+            self.ownship.radio2_mhz = r2
+            if r1 or r2:
+                self.ownship.freq_mhz = r1 or r2
+            fuel_fields = self._fuel_fields(fuel_info, frame.ownship or {})
+            weap_fields = self._weapons_fields(self.payload, frame.ownship or {})
+            for k, v in {**fuel_fields, **weap_fields}.items():
+                setattr(self.ownship, k, v)
+
+    def _identity_key(self, name: str, group: Any, lat: Any, lon: Any) -> str:
+        # Stable-ish key; respawn at distant location rotates identity
+        base = f"{name}|{group or ''}"
+        gen = self._unit_generation.get(base)
+        if gen is None:
+            gen = str(uuid.uuid4())[:8]
+            self._unit_generation[base] = gen
+        return f"{base}#{gen}"
+
+    def force_respawn_identity(self) -> None:
+        if not self.ownship:
+            return
+        base = self.ownship.unit_key.split("#")[0]
+        self._revoke_unit(self.ownship.unit_key)
+        self._unit_generation[base] = str(uuid.uuid4())[:8]
+
+    def reset_session(self, *, keep_picture: bool = True) -> None:
+        """Clear clearances / CAS bind; optionally keep live tracks from telemetry."""
+        for c in self.clearances.values():
+            c.active = False
+        self.clearances.clear()
+        self.active_cas_site = None
+        if self.ownship is not None:
+            base = self.ownship.unit_key.split("#")[0]
+            self._unit_generation[base] = str(uuid.uuid4())[:8]
+            self.ownship.unit_key = f"{base}#{self._unit_generation[base]}"
+        if not keep_picture:
+            self.tracks.clear()
+            self.airdromes = []
+            self.ownship = None
+
+    def _revoke_unit(self, unit_key: str) -> None:
+        for c in self.clearances.values():
+            if c.unit_key == unit_key:
+                c.active = False
+
+    def add_clearance(
+        self,
+        unit_key: str,
+        facility: str,
+        kind: str,
+        payload: dict[str, Any],
+    ) -> ClearanceRecord:
+        rec = ClearanceRecord(
+            id=str(uuid.uuid4()),
+            unit_key=unit_key,
+            facility=facility,
+            kind=kind,
+            payload=payload,
+        )
+        self.clearances[rec.id] = rec
+        return rec
+
+    def active_clearances(self, unit_key: str | None = None) -> list[ClearanceRecord]:
+        out = [c for c in self.clearances.values() if c.active]
+        if unit_key:
+            out = [c for c in out if c.unit_key == unit_key]
+        return out
+
+    def braa(self, from_lat: float, from_lon: float, to_lat: float, to_lon: float) -> dict[str, float]:
+        bearing = _bearing_deg(from_lat, from_lon, to_lat, to_lon)
+        range_nm = _haversine_nm(from_lat, from_lon, to_lat, to_lon)
+        return {"bearing": bearing, "range_nm": range_nm}
+
+    @staticmethod
+    def _callsign_from_name(name: str) -> str:
+        return name.replace("_", " ").strip() or "PLAYER"
+
+    @staticmethod
+    def _fuel_fields(fuel: dict[str, Any] | None, own: dict[str, Any] | None) -> dict[str, Any]:
+        src = dict(fuel or {})
+        o = dict(own or {})
+        out: dict[str, Any] = {
+            "fuel_kg": None,
+            "fuel_internal_kg": None,
+            "fuel_external_kg": None,
+            "fuel_source": None,
+        }
+
+        def num(*keys: str) -> float | None:
+            for k in keys:
+                if k in src and src[k] is not None:
+                    try:
+                        return float(src[k])
+                    except (TypeError, ValueError):
+                        continue
+                if k in o and o[k] is not None:
+                    try:
+                        return float(o[k])
+                    except (TypeError, ValueError):
+                        continue
+            return None
+
+        internal = num("fuel_internal_kg", "fuel_internal")
+        external = num("fuel_external_kg", "fuel_external")
+        total = num("fuel_kg", "fuel_total_kg")
+        if total is None and (internal is not None or external is not None):
+            total = (internal or 0.0) + (external or 0.0)
+        if total is not None:
+            out["fuel_kg"] = total
+            out["fuel_internal_kg"] = internal
+            out["fuel_external_kg"] = external
+            out["fuel_source"] = str(src.get("fuel_source") or o.get("fuel_source") or "jet")
+        return out
+
+    @staticmethod
+    def _weapons_fields(payload: dict[str, Any] | None, own: dict[str, Any] | None) -> dict[str, Any]:
+        from mission.capability import classify_payload_stations
+
+        pl = dict(payload or {})
+        o = dict(own or {})
+        stations = pl.get("stations") or o.get("weapons") or o.get("stations") or []
+        if isinstance(stations, dict):
+            stations = list(stations.values())
+        tag = pl.get("weapons_tag") or o.get("weapons_tag")
+        detail: list[str] = []
+        if tag:
+            detail = [str(x) for x in (pl.get("weapons_detail") or o.get("weapons_detail") or [])]
+        else:
+            tag, detail = classify_payload_stations(list(stations) if isinstance(stations, list) else [])
+        return {
+            "weapons_tag": tag if tag and tag != "unknown" else (tag or None),
+            "weapons_detail": detail,
+            "weapons_source": str(pl.get("weapons_source") or o.get("weapons_source") or ("jet" if tag and tag != "unknown" else None)),
+        }
+
+    @staticmethod
+    def _normalize_radios(radios: dict[str, Any] | None) -> dict[str, Any]:
+        if not radios:
+            return {}
+        data = dict(radios)
+        raw = data.get("file")
+        if isinstance(raw, str) and raw.strip().startswith("{"):
+            import json
+
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    data = {**parsed, **{k: v for k, v in data.items() if k != "file"}}
+            except (json.JSONDecodeError, TypeError, ValueError):
+                pass
+        return data
+
+    @classmethod
+    def _radio_pair(cls, radios: dict[str, Any] | None) -> tuple[float | None, float | None]:
+        if not radios:
+            return None, None
+        data = cls._normalize_radios(radios)
+
+        def pick(*keys: str) -> float | None:
+            for k in keys:
+                if k in data and data[k] is not None:
+                    try:
+                        v = float(data[k])
+                        if 30.0 <= v <= 400.0:
+                            return round(v, 3)
+                    except (TypeError, ValueError):
+                        continue
+            return None
+
+        r1 = pick("radio1_mhz", "comm1_mhz", "uhf_mhz", "freq_mhz")
+        r2 = pick("radio2_mhz", "comm2_mhz", "vhf_mhz")
+        return r1, r2
