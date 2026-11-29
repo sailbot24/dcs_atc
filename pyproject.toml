@@ -18,11 +18,14 @@ dependencies = [
   "fastapi>=0.110",
   "uvicorn>=0.27",
   "python-multipart>=0.0.9",
+  "pocket-tts>=4.0.0",
 ]
 
 [project.optional-dependencies]
-tts = ["pocket-tts>=0.1.0"]
-dev = ["pytest>=8.0"]
+dev = [
+  "pytest>=8.0",
+  "httpx>=0.27",
+]
 
 [project.scripts]
 dcs-atc = "app.main:main"

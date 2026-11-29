@@ -4,6 +4,7 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .mypy_cache/
+.ruff_cache/
 dist/
 build/
 models/
@@ -11,3 +12,5 @@ exports/
 logs/
 *.log
 .DS_Store
+# Keep uv.lock committed; ignore local uv tool caches if any
+.uv/

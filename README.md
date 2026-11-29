@@ -7,6 +7,8 @@ Fly Solo–first local AI radio for DCS World: ATC (VFR→IFR), flight planning,
 - Local ASR/TTS on the hot path (faster-whisper + template phraseology + streaming TTS).
 - Latency budget: ≤800 ms PTT-release → first audio on short calls.
 
+This project uses **[uv](https://docs.astral.sh/uv/)** for the Python toolchain (not pip).
+
 ## Packages
 
 | Package | Role |
@@ -24,11 +26,11 @@ Fly Solo–first local AI radio for DCS World: ATC (VFR→IFR), flight planning,
 
 ## Quick start
 
+Install uv once if needed: https://docs.astral.sh/uv/getting-started/installation/
+
 ```bash
-python -m venv .venv
-.venv\Scripts\activate
-pip install -e .
-python -m app.main web
+uv sync --extra dev
+uv run python -m app.main web
 ```
 
 That opens the **web control app** at http://127.0.0.1:8765 — jet selection, radio, JTAC/DTC export, live kneeboard, and DCS telemetry.
@@ -36,31 +38,31 @@ That opens the **web control app** at http://127.0.0.1:8765 — jet selection, r
 Install the Lua bridge into your DCS Saved Games profile:
 
 ```bash
-python -m app.main install-bridge --profile DCS
+uv run python -m app.main install-bridge --profile DCS
 ```
 
 Run with live DCS telemetry:
 
 ```bash
-python -m app.main run
+uv run python -m app.main run
 ```
 
 Dry-run / replay without DCS:
 
 ```bash
-python -m app.main run --replay data/samples/telemetry_sample.jsonl
+uv run python -m app.main run --replay data/samples/telemetry_sample.jsonl
 ```
 
 Text radio (no mic/models):
 
 ```bash
-python -m app.main radio-cli --callsign "Viper 11"
+uv run python -m app.main radio-cli --callsign "Viper 11"
 ```
 
 JTAC mission planner GUI — **select your jet first**, then JTAC package/target; exports and cockpit steps follow that aircraft (Hornet/Viper `.dtc`, A-10 TheWay+SPI card, Apache/Strike Eagle TheWay):
 
 ```bash
-python -m app.main jtac-gui
+uv run python -m app.main jtac-gui
 ```
 
 Exports land in `Saved Games\\DCS\\DTC` and `exports/`.
@@ -73,7 +75,16 @@ When Pointer passes a 9-line on the radio, a pilot-copy PNG is overwritten in pl
 Each new brief bumps “Brief #N” and rewrites that page (like you copied it again). In DCS, flip the kneeboard page away and back to refresh.
 
 ```bash
-python -m app.main radio-cli --aircraft A-10C_2 --callsign "Colt 11" --freq 249.5
+uv run python -m app.main radio-cli --aircraft A-10C_2 --callsign "Colt 11" --freq 249.5
+```
+
+### Tests / deps
+
+```bash
+uv sync --extra dev
+uv run pytest tests
+uv add <package>          # runtime dep
+uv add --optional dev <package>
 ```
 
 ## License

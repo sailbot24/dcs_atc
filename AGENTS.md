@@ -10,7 +10,7 @@ Voice/HOTAS first; web UI is control/debug.
 
 **Restart DCS** if you changed `bridge/lua/**`, bridge install/`BRIDGE_VERSION`/`ensure_bridge`, or Export-only sampling (radios, fuel, weapons).
 
-**No DCS restart** for Python/UI/phraseology/tests — restart `python -m app.main web` only; keep DCS flying; re-Listen `:19090` if needed.
+**No DCS restart** for Python/UI/phraseology/tests — restart `uv run python -m app.main web` only; keep DCS flying; re-Listen `:19090` if needed.
 
 ## Hard rules
 
@@ -26,6 +26,7 @@ Voice/HOTAS first; web UI is control/debug.
 - Keep layers clean: Lua samples → `world` → engines authorize → `RadioFacts` → voice → TTS. Don’t smear procedure logic into the UI or ASR.
 - New forgiveness/readback/slot gates go through `RadioDiscipline`, not one-off `if`s in engines.
 - Hot path stays deterministic (constrained NLU). Templates for outbound phraseology; optional remote LLM only if explicitly enabled later — never invent clearances.
-- Add/adjust tests next to behavior changes. Run `pytest tests` before calling it done.
-- After a sprint or other big change set, **ask to commit** (or commit when the user asks) with a clear message so version history tracks what shipped — don’t leave large batches uncommitted.
+- Use **uv** for the Python toolchain: `uv sync` / `uv add` for deps, `uv run …` for app and tests (e.g. `uv run pytest tests`). Don’t use bare `pip` / global Python for project work.
+- Add/adjust tests next to behavior changes. Run `uv run pytest tests` before calling it done.
+- After a sprint or big change set: **commit** checkpoints with clear messages, then **open/update a PR** into main (don’t leave large batches uncommitted on a long-lived branch). Commit when asked; ask to PR when the batch is ready to land.
 - Windows/PowerShell: prefer file writes and simple commands over brittle `&&` / heredocs.
