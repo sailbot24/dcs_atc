@@ -15,6 +15,7 @@ class IntentName(str, Enum):
     LINE_UP = "LineUp"
     REQUEST_TAKEOFF = "RequestTakeoff"
     REQUEST_LANDING = "RequestLanding"
+    REQUEST_CROSS = "RequestCross"
     RUNWAY_VACATED = "RunwayVacated"
     READBACK = "Readback"
     ACCEPT_HANDOFF = "AcceptHandoff"

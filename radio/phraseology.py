@@ -62,6 +62,9 @@ def speak_clearance(
             return f"{cs}, {fac}, runway {clearance.runway}, cleared to land."
         return f"{cs}, {fac}, runway {clearance.runway}, cleared to land."
 
+    if kind == "cross":
+        return f"{cs}, {fac}, cross runway {clearance.runway}."
+
     if kind == "handoff":
         dest = clearance.text_items.get("next", "next frequency")
         freq = clearance.frequency_mhz

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -13,6 +14,26 @@ from radio import handoff as handoff_seq
 from radio.phraseology import message_from_clearance
 from radio.router import Station
 from world.state import WorldState
+
+
+def reciprocal_runway(runway: str) -> str | None:
+    """Opposite end id (13→31, 05R→23L)."""
+    m = re.fullmatch(r"(\d{1,2})([LCR]?)", str(runway or "").strip().upper())
+    if not m:
+        return None
+    num = int(m.group(1))
+    side = m.group(2)
+    recip = (num + 18) % 36
+    if recip == 0:
+        recip = 36
+    flip = {"L": "R", "R": "L", "C": "C"}
+    return f"{recip:02d}{flip.get(side, side)}"
+
+
+@dataclass
+class _StripOccupancy:
+    callsign: str
+    use: str  # lineup | takeoff | landing | cross
 
 
 def _zulu_hhmm(model_time: float | None = None) -> str:
@@ -116,6 +137,7 @@ class ATCEngine:
         taxi_in: list[str] | None = None,
         taxi_routes: dict[str, list[str]] | None = None,
         taxi_network: dict[str, Any] | None = None,
+        runway_ids: list[str] | None = None,
         runway_headings: dict[str, float] | None = None,
         wind: str = "130 at 6",
         qnh: str = "2992",
@@ -137,6 +159,11 @@ class ATCEngine:
         self.qnh = qnh
         self.taxi_routes = dict(taxi_routes or {})
         self.runway_headings = dict(runway_headings or {})
+        ids = [str(r).strip() for r in (runway_ids or []) if str(r).strip()]
+        if active_runway and active_runway not in ids:
+            ids = [active_runway, *ids]
+        self.runway_ids = ids
+        self._strip_occ: dict[str, _StripOccupancy] = {}
         self.taxi_net: TaxiNetwork | None = None
         if taxi_network:
             try:
@@ -258,6 +285,43 @@ class ATCEngine:
                 return list(v)
         return list(self.taxi_out)
 
+    def non_active_runways(self) -> list[str]:
+        active = str(self.active_runway or "")
+        return [r for r in self.runway_ids if r != active]
+
+    def _strip_key(self, runway: str) -> str:
+        rw = str(runway or "").strip()
+        mate = reciprocal_runway(rw)
+        if mate and (mate in self.runway_ids or mate == self.active_runway):
+            return "/".join(sorted([rw, mate]))
+        return rw or "runway"
+
+    def _occupy_strip(self, runway: str, callsign: str, use: str) -> None:
+        self._strip_occ[self._strip_key(runway)] = _StripOccupancy(callsign=callsign, use=use)
+
+    def _release_strip(self, runway: str, callsign: str | None = None) -> None:
+        key = self._strip_key(runway)
+        occ = self._strip_occ.get(key)
+        if occ is None:
+            return
+        if callsign is None or occ.callsign == callsign:
+            self._strip_occ.pop(key, None)
+
+    def _strip_blocker(self, runway: str, callsign: str) -> _StripOccupancy | None:
+        occ = self._strip_occ.get(self._strip_key(runway))
+        if occ is None or occ.callsign == callsign:
+            return None
+        return occ
+
+    def _bind_active_runway(self, st: PilotATCState) -> str:
+        st.runway = self.active_runway
+        return st.runway
+
+    def _tower_phase_ok(self, st: PilotATCState) -> bool:
+        if not self.discipline.require_tower_phase():
+            return True
+        return st.phase in {"holding", "lined_up", "taxi"}
+
     def _push_face(self, runway: str) -> str:
         hdg = float(self.runway_headings.get(runway) or 180.0)
         # Face roughly toward runway heading for departure
@@ -294,9 +358,31 @@ class ATCEngine:
         msg.facts = facts.model_dump()
         return msg
 
+    def _with_tower_facts(
+        self,
+        msg: RadioMessage,
+        *,
+        template_key: str,
+        slots: dict[str, Any],
+        must_include: list[str] | None = None,
+    ) -> RadioMessage:
+        facts = RadioFacts(
+            facility=msg.facility,
+            callsign=msg.callsign,
+            intent=template_key,
+            style="mil_nato" if self.style == "military" else "civ",
+            template_key=template_key,
+            fallback_text=msg.text,
+            slots={"template_facility": "TOWER", **slots},
+            must_include=must_include or [],
+        )
+        msg.facts = facts.model_dump()
+        return msg
+
     def reset(self) -> None:
         """Clear all pilot ATC phases / clearances for a respawn or retry."""
         self.states.clear()
+        self._strip_occ.clear()
 
     def _msg(self, station: Station, clr: Clearance, expect_readback: bool = True) -> RadioMessage:
         return message_from_clearance(
@@ -542,6 +628,251 @@ class ATCEngine:
             text=f"{cs}, {station.callsign}, say intentions.",
         )
 
+    def _tower_hold_short_busy(
+        self,
+        cs: str,
+        station: Station,
+        runway: str,
+        blocker: _StripOccupancy,
+    ) -> RadioMessage:
+        return RadioMessage(
+            facility=station.callsign,
+            callsign=cs,
+            text=(
+                f"{cs}, {station.callsign}, hold short runway {runway}, "
+                f"traffic {blocker.callsign}."
+            ),
+        )
+
+    def _authorize_lineup(
+        self,
+        cs: str,
+        st: PilotATCState,
+        station: Station,
+        world: WorldState,
+        unit_key: str,
+    ) -> RadioMessage:
+        rw = self._bind_active_runway(st)
+        if self.discipline.require_tower_phase() and st.phase not in {"holding", "lined_up", "taxi"}:
+            return RadioMessage(
+                facility=station.callsign,
+                callsign=cs,
+                text=f"{cs}, {station.callsign}, hold short runway {rw}.",
+            )
+        blocker = self._strip_blocker(rw, cs)
+        if blocker is not None:
+            return self._tower_hold_short_busy(cs, station, rw, blocker)
+        clr = Clearance(kind="lineup", facility="TOWER", callsign=cs, runway=rw)
+        st.phase = "lined_up"
+        st.last_clearance = clr
+        self._occupy_strip(rw, cs, "lineup")
+        world.add_clearance(unit_key, "TOWER", "lineup", clr.model_dump())
+        msg = self._msg(station, clr)
+        return self._with_tower_facts(
+            msg,
+            template_key="lineup",
+            slots={"callsign": cs, "facility": station.callsign, "runway": rw},
+            must_include=[rw],
+        )
+
+    def _authorize_takeoff(
+        self,
+        intent: Intent,
+        cs: str,
+        st: PilotATCState,
+        station: Station,
+        world: WorldState,
+        unit_key: str,
+    ) -> RadioMessage:
+        rw = self._bind_active_runway(st)
+        # Military: prefer line-up first if still holding and they said ready without takeoff
+        if (
+            self.style == "military"
+            and st.phase == "holding"
+            and intent.name == IntentName.READY
+            and "takeoff" not in (intent.transcript or "").lower()
+            and "departure" not in (intent.transcript or "").lower()
+        ):
+            return self._authorize_lineup(cs, st, station, world, unit_key)
+
+        if not self._tower_phase_ok(st) and intent.name != IntentName.REQUEST_TAKEOFF:
+            if self.discipline.require_tower_phase():
+                return RadioMessage(
+                    facility=station.callsign,
+                    callsign=cs,
+                    text=f"{cs}, {station.callsign}, hold short runway {rw}.",
+                )
+        if self.discipline.require_tower_phase() and st.phase not in {
+            "holding",
+            "lined_up",
+            "taxi",
+        }:
+            return RadioMessage(
+                facility=station.callsign,
+                callsign=cs,
+                text=f"{cs}, {station.callsign}, hold short runway {rw}.",
+            )
+
+        blocker = self._strip_blocker(rw, cs)
+        if blocker is not None and blocker.use in {"landing", "takeoff", "lineup", "cross"}:
+            return self._tower_hold_short_busy(cs, station, rw, blocker)
+
+        wind_txt = f" Wind {self.wind}." if self.wind else ""
+        lane = handoff_seq.lane_from_airport_kind(self.kind)
+        handoff_seq.set_control_lane(world, lane)
+        nxt = self._next_handoff("TOWER", context="takeoff", lane=lane)
+        next_name = nxt.callsign if nxt else None
+        next_freq = nxt.frequency_mhz if nxt else None
+
+        clr = Clearance(
+            kind="takeoff",
+            facility="TOWER",
+            callsign=cs,
+            runway=rw,
+            frequency_mhz=float(next_freq) if next_freq else None,
+            text_items={"wind": self.wind, "next": next_name or ""},
+        )
+        st.phase = "airborne_handoff" if next_name else "airborne"
+        st.last_clearance = clr
+        self._occupy_strip(rw, cs, "takeoff")
+        # Departure rolls — release strip for following traffic after clearance.
+        self._release_strip(rw, cs)
+        world.add_clearance(unit_key, "TOWER", "takeoff", clr.model_dump())
+
+        if next_name and next_freq and nxt is not None:
+            verb = "Switch" if self.style == "military" else "Contact"
+            fallback = (
+                f"{cs}, {station.callsign}, runway {rw}, cleared for takeoff."
+                f"{wind_txt} {verb} {next_name} {float(next_freq):.3f}."
+            )
+            template_key = "takeoff_handoff_awacs"
+            handoff_seq.arm_pending(world, nxt, from_facility="TOWER")
+            facts = RadioFacts(
+                facility=station.callsign,
+                callsign=cs,
+                intent=template_key,
+                style="mil_nato" if self.style == "military" else "civ",
+                template_key=template_key,
+                fallback_text=fallback,
+                slots={
+                    "template_facility": "TOWER",
+                    "runway": rw,
+                    "wind_txt": wind_txt,
+                    "next": next_name,
+                    "freq": float(next_freq),
+                },
+                must_include=[rw, f"{float(next_freq):.3f}", next_name],
+            )
+            return RadioMessage(
+                facility=station.callsign,
+                callsign=cs,
+                text=fallback,
+                clearance=clr,
+                expect_readback=not self.discipline.allow_phase_jump(),
+                facts=facts.model_dump(),
+            )
+
+        msg = self._msg(station, clr)
+        return self._with_tower_facts(
+            msg,
+            template_key="takeoff",
+            slots={
+                "callsign": cs,
+                "facility": station.callsign,
+                "runway": rw,
+                "wind_txt": wind_txt,
+            },
+            must_include=[rw],
+        )
+
+    def _authorize_landing(
+        self,
+        cs: str,
+        st: PilotATCState,
+        station: Station,
+        world: WorldState,
+        unit_key: str,
+    ) -> RadioMessage:
+        rw = self._bind_active_runway(st)
+        blocker = self._strip_blocker(rw, cs)
+        if blocker is not None:
+            return RadioMessage(
+                facility=station.callsign,
+                callsign=cs,
+                text=(
+                    f"{cs}, {station.callsign}, continue approach, "
+                    f"runway {rw} occupied, traffic {blocker.callsign}."
+                ),
+            )
+        st.phase = "inbound"
+        clr = Clearance(kind="landing", facility="TOWER", callsign=cs, runway=rw)
+        st.last_clearance = clr
+        self._occupy_strip(rw, cs, "landing")
+        world.add_clearance(unit_key, "TOWER", "landing", clr.model_dump())
+        msg = self._msg(station, clr)
+        msg.text = (msg.text or "").rstrip()
+        if not msg.text.endswith("."):
+            msg.text += "."
+        msg.text += " Vacate when able."
+        nxt = self._next_handoff("TOWER", context="landing")
+        handoff_seq.append_contact(
+            msg, nxt, style=self.style, world=world, from_facility="TOWER"
+        )
+        if nxt is None:
+            msg.text += " Contact ground."
+        return self._with_tower_facts(
+            msg,
+            template_key="landing",
+            slots={"callsign": cs, "facility": station.callsign, "runway": rw},
+            must_include=[rw],
+        )
+
+    def _authorize_cross(
+        self,
+        intent: Intent,
+        cs: str,
+        st: PilotATCState,
+        station: Station,
+        world: WorldState,
+        unit_key: str,
+    ) -> RadioMessage:
+        requested = str(intent.slots.get("runway") or "").strip().upper()
+        if not requested:
+            # Default: first non-active designation, else refuse.
+            non_active = self.non_active_runways()
+            requested = non_active[0] if non_active else ""
+        if not requested:
+            return RadioMessage(
+                facility=station.callsign,
+                callsign=cs,
+                text=f"{cs}, {station.callsign}, say runway to cross.",
+            )
+        if requested == self.active_runway:
+            return RadioMessage(
+                facility=station.callsign,
+                callsign=cs,
+                text=(
+                    f"{cs}, {station.callsign}, unable, runway {requested} is active, "
+                    f"hold short runway {requested}."
+                ),
+            )
+        blocker = self._strip_blocker(requested, cs)
+        if blocker is not None:
+            return self._tower_hold_short_busy(cs, station, requested, blocker)
+        clr = Clearance(kind="cross", facility="TOWER", callsign=cs, runway=requested)
+        st.last_clearance = clr
+        self._occupy_strip(requested, cs, "cross")
+        # Crossing is brief — release so following traffic can be sequenced in fixtures.
+        self._release_strip(requested, cs)
+        world.add_clearance(unit_key, "TOWER", "cross", clr.model_dump())
+        msg = self._msg(station, clr)
+        return self._with_tower_facts(
+            msg,
+            template_key="cross",
+            slots={"callsign": cs, "facility": station.callsign, "runway": requested},
+            must_include=[requested],
+        )
+
     def _tower(
         self,
         intent: Intent,
@@ -551,15 +882,16 @@ class ATCEngine:
         world: WorldState,
         unit_key: str,
     ) -> RadioMessage:
+        if intent.name == IntentName.REQUEST_CROSS:
+            return self._authorize_cross(intent, cs, st, station, world, unit_key)
+
         # Holding short / ready → line up (mil) or takeoff (civ can go direct)
         if intent.name == IntentName.LINE_UP or (
-            intent.name in {IntentName.READY} and st.phase == "holding" and "hold" in (intent.transcript or "").lower()
+            intent.name in {IntentName.READY}
+            and st.phase == "holding"
+            and "hold" in (intent.transcript or "").lower()
         ):
-            clr = Clearance(kind="lineup", facility="TOWER", callsign=cs, runway=st.runway)
-            st.phase = "lined_up"
-            st.last_clearance = clr
-            world.add_clearance(unit_key, "TOWER", "lineup", clr.model_dump())
-            return self._msg(station, clr)
+            return self._authorize_lineup(cs, st, station, world, unit_key)
 
         if intent.name in {IntentName.REQUEST_TAKEOFF, IntentName.READY} and st.phase in {
             "holding",
@@ -569,96 +901,14 @@ class ATCEngine:
             "started",
             "push",
         }:
-            # Military: prefer line-up first if still holding and they said ready without takeoff
-            if (
-                self.style == "military"
-                and st.phase == "holding"
-                and intent.name == IntentName.READY
-                and "takeoff" not in (intent.transcript or "").lower()
-                and "departure" not in (intent.transcript or "").lower()
-            ):
-                clr = Clearance(kind="lineup", facility="TOWER", callsign=cs, runway=st.runway)
-                st.phase = "lined_up"
-                st.last_clearance = clr
-                world.add_clearance(unit_key, "TOWER", "lineup", clr.model_dump())
-                return self._msg(station, clr)
-
-            wind_txt = f" Wind {self.wind}." if self.wind else ""
-            # Airport kind: military → AWACS; civilian → Departure (then Center on IFR ladder).
-            lane = handoff_seq.lane_from_airport_kind(self.kind)
-            handoff_seq.set_control_lane(world, lane)
-            nxt = self._next_handoff("TOWER", context="takeoff", lane=lane)
-            next_name = nxt.callsign if nxt else None
-            next_freq = nxt.frequency_mhz if nxt else None
-
-            clr = Clearance(
-                kind="takeoff",
-                facility="TOWER",
-                callsign=cs,
-                runway=st.runway,
-                frequency_mhz=float(next_freq) if next_freq else None,
-                text_items={"wind": self.wind, "next": next_name or ""},
-            )
-            st.phase = "airborne_handoff" if next_name else "airborne"
-            st.last_clearance = clr
-            world.add_clearance(unit_key, "TOWER", "takeoff", clr.model_dump())
-
-            if next_name and next_freq and nxt is not None:
-                verb = "Switch" if self.style == "military" else "Contact"
-                fallback = (
-                    f"{cs}, {station.callsign}, runway {st.runway}, cleared for takeoff."
-                    f"{wind_txt} {verb} {next_name} {float(next_freq):.3f}."
-                )
-                template_key = "takeoff_handoff_awacs"
-                handoff_seq.arm_pending(world, nxt, from_facility="TOWER")
-                facts = RadioFacts(
-                    facility=station.callsign,
-                    callsign=cs,
-                    intent=template_key,
-                    style="mil_nato" if self.style == "military" else "civ",
-                    template_key=template_key,
-                    fallback_text=fallback,
-                    slots={
-                        "template_facility": "TOWER",
-                        "runway": st.runway,
-                        "wind_txt": wind_txt,
-                        "next": next_name,
-                        "freq": float(next_freq),
-                    },
-                    must_include=[st.runway, f"{float(next_freq):.3f}", next_name],
-                )
-                return RadioMessage(
-                    facility=station.callsign,
-                    callsign=cs,
-                    text=fallback,
-                    clearance=clr,
-                    expect_readback=not self.discipline.allow_phase_jump(),
-                    facts=facts.model_dump(),
-                )
-
-            msg = self._msg(station, clr)
-            return msg
+            return self._authorize_takeoff(intent, cs, st, station, world, unit_key)
 
         if intent.name == IntentName.REQUEST_LANDING or intent.name == IntentName.FIELD_IN_SIGHT:
-            st.phase = "inbound"
-            clr = Clearance(kind="landing", facility="TOWER", callsign=cs, runway=st.runway)
-            st.last_clearance = clr
-            world.add_clearance(unit_key, "TOWER", "landing", clr.model_dump())
-            msg = self._msg(station, clr)
-            msg.text = (msg.text or "").rstrip()
-            if not msg.text.endswith("."):
-                msg.text += "."
-            msg.text += " Vacate when able."
-            nxt = self._next_handoff("TOWER", context="landing")
-            handoff_seq.append_contact(
-                msg, nxt, style=self.style, world=world, from_facility="TOWER"
-            )
-            if nxt is None:
-                msg.text += " Contact ground."
-            return msg
+            return self._authorize_landing(cs, st, station, world, unit_key)
 
         if intent.name == IntentName.RUNWAY_VACATED:
             st.phase = "landed"
+            self._release_strip(st.runway or self.active_runway, cs)
             nxt = self._next_handoff("TOWER", context="vacated")
             text = f"{cs}, {station.callsign}, roger."
             msg = RadioMessage(facility=station.callsign, callsign=cs, text=text)

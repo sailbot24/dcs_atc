@@ -38,6 +38,15 @@
     ],
     "takeoff": [
       "{callsign}, {facility}, runway {runway}, cleared for takeoff.{wind_txt}"
+    ],
+    "lineup": [
+      "{callsign}, {facility}, runway {runway}, line up and wait."
+    ],
+    "landing": [
+      "{callsign}, {facility}, runway {runway}, cleared to land."
+    ],
+    "cross": [
+      "{callsign}, {facility}, cross runway {runway}."
     ]
   },
   "GROUND": {

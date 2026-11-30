@@ -71,6 +71,10 @@ class RadioDiscipline:
     def enforce_phase(self) -> bool:
         return self.mode == DisciplineMode.STRICT
 
+    def require_tower_phase(self) -> bool:
+        """Standard/strict: line-up and takeoff need holding/lined_up phase."""
+        return self.mode in {DisciplineMode.STANDARD, DisciplineMode.STRICT}
+
     def checkin_slots_optional(self) -> bool:
         return self.mode == DisciplineMode.LENIENT
 
