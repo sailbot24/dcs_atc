@@ -420,7 +420,8 @@
       "taxiways": [
         "Bravo",
         "Charlie",
-        "Alpha"
+        "Alpha",
+        "Delta"
       ],
       "nodes": {
         "rwy_a": [
@@ -481,6 +482,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Alpha"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Delta"
         }
       ],
       "hold_shorts": [
