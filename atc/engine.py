@@ -10,9 +10,10 @@ from radio.contracts import Clearance, Intent, IntentName, RadioMessage
 from radio.discipline import RadioDiscipline
 from radio.facts import RadioFacts
 from radio import handoff as handoff_seq
+from radio import strip as flight_strip
 from radio.phraseology import message_from_clearance
 from radio.router import Station
-from world.state import WorldState
+from world.state import WorldState, _haversine_nm
 
 
 def _zulu_hhmm(model_time: float | None = None) -> str:
@@ -126,11 +127,15 @@ class ATCEngine:
         awacs_name: str | None = "Overlord",
         awacs_freq: float | None = 251.0,
         stations: list[Station] | None = None,
+        airport_lat: float | None = None,
+        airport_lon: float | None = None,
+        hold_short_nm: float = 0.35,
         discipline: RadioDiscipline | None = None,
     ) -> None:
         self.airport_icao = airport_icao
         self.airport_name = airport_name
         self.kind = kind  # civilian | military
+        self.region = flight_strip.region_from_icao(airport_icao)
         self.states: dict[str, PilotATCState] = {}
         self.active_runway = active_runway
         self.wind = wind
@@ -156,7 +161,51 @@ class ATCEngine:
         self.awacs_name = awacs_name
         self.awacs_freq = awacs_freq
         self.stations = list(stations or [])
+        self.airport_lat = airport_lat
+        self.airport_lon = airport_lon
+        self.hold_short_nm = float(hold_short_nm)
         self.discipline = discipline or RadioDiscipline.from_env()
+
+    def at_hold_short(self, world: WorldState) -> bool | None:
+        """
+        Jet telemetry: near airport ref + on ground → hold-short.
+        Returns None if no usable ownship position (caller may fall back to words).
+        """
+        own = world.ownship if world else None
+        if own is None or self.airport_lat is None or self.airport_lon is None:
+            return None
+        if not own.on_ground:
+            return False
+        if abs(own.lat) < 0.01 and abs(own.lon) < 0.01:
+            return None
+        dist = _haversine_nm(own.lat, own.lon, float(self.airport_lat), float(self.airport_lon))
+        return dist <= self.hold_short_nm
+
+    def _tower_handoff_from_ground(
+        self,
+        cs: str,
+        st: PilotATCState,
+        station: Station,
+        world: WorldState,
+    ) -> RadioMessage:
+        """Authorize Ground→Tower Contact/Switch when words and/or position say hold short."""
+        nxt = self._next_handoff("GROUND")
+        verb = "Switch" if self.style == "military" else "Contact"
+        if nxt:
+            text = (
+                f"{cs}, {station.callsign}, roger, {verb.lower()} {nxt.callsign} "
+                f"{nxt.frequency_mhz:.3f}."
+            )
+            handoff_seq.arm_pending(world, nxt, from_facility="GROUND")
+        else:
+            twr = self.tower_name
+            freq = self.tower_freq
+            if freq:
+                text = f"{cs}, {station.callsign}, roger, {verb.lower()} {twr} {float(freq):.3f}."
+            else:
+                text = f"{cs}, {station.callsign}, roger, {verb.lower()} {twr}."
+        st.phase = "holding"
+        return RadioMessage(facility=station.callsign, callsign=cs, text=text)
 
     def _next_handoff(
         self,
@@ -517,6 +566,24 @@ class ATCEngine:
                 must_include=[st.runway, *route],
             )
 
+        # Hold short / ready on Ground → authorize Contact|Switch Tower (position-gated).
+        if st.phase == "holding" and intent.name in {
+            IntentName.READY,
+            IntentName.REQUEST_TAKEOFF,
+            IntentName.LINE_UP,
+        }:
+            near = self.at_hold_short(world)
+            if near is False and self.discipline.require_hold_short_position():
+                return RadioMessage(
+                    facility=station.callsign,
+                    callsign=cs,
+                    text=(
+                        f"{cs}, {station.callsign}, continue taxi, "
+                        f"hold short runway {st.runway}."
+                    ),
+                )
+            return self._tower_handoff_from_ground(cs, st, station, world)
+
         if intent.name == IntentName.RUNWAY_VACATED:
             st.phase = "landed"
             return RadioMessage(
@@ -530,6 +597,7 @@ class ATCEngine:
 
         if intent.name == IntentName.READY and st.phase == "taxi_in":
             st.phase = "parking"
+            flight_strip.release_sortie(world)
             return RadioMessage(
                 facility=station.callsign,
                 callsign=cs,

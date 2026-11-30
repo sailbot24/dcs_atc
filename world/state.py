@@ -227,11 +227,14 @@ class WorldState:
         self._unit_generation[base] = str(uuid.uuid4())[:8]
 
     def reset_session(self, *, keep_picture: bool = True) -> None:
-        """Clear clearances / CAS bind; optionally keep live tracks from telemetry."""
+        """Clear clearances / CAS bind / strip; optionally keep live tracks from telemetry."""
         for c in self.clearances.values():
             c.active = False
         self.clearances.clear()
         self.active_cas_site = None
+        self.flight_strip = None
+        self.pending_handoff = None
+        self.control_lane = None
         if self.ownship is not None:
             base = self.ownship.unit_key.split("#")[0]
             self._unit_generation[base] = str(uuid.uuid4())[:8]
