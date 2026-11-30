@@ -70,6 +70,28 @@ def test_reset_clears_atc_and_awacs_task():
     assert p.world.active_cas_site is None
 
 
+def test_reset_clears_strip_so_home_ground_accepts_taxi():
+    """IFR arrival arms a dest-field strip. Reset must not keep blocking origin Ground."""
+    p = Platform(theater="caucasus", callsign="Viper 11", kneeboard=False)
+    p.speech.handle_text(
+        "Batumi Clearance, Viper 11, request IFR to Kutaisi",
+        freq_mhz=129.75,
+    )
+    p.speech.handle_text("Kutaisi Approach, Viper 11, field in sight", freq_mhz=133.0)
+    assert p.world.flight_strip is not None
+    assert p.world.pending_handoff is not None
+
+    p.reset_sortie(keep_picture=True)
+    assert p.world.flight_strip is None
+    assert p.world.pending_handoff is None
+    assert p.world.control_lane is None
+
+    gnd = p.speech.handle_text("Batumi Ground, Viper 11, request taxi", freq_mhz=130.0)
+    text = gnd.message.text.lower()
+    assert "unable" not in text
+    assert "hold short" in text
+
+
 def test_api_reset():
     client = TestClient(app)
     SESSION._log("pilot", "temp history")

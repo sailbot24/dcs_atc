@@ -227,11 +227,16 @@ class WorldState:
         self._unit_generation[base] = str(uuid.uuid4())[:8]
 
     def reset_session(self, *, keep_picture: bool = True) -> None:
-        """Clear clearances / CAS bind; optionally keep live tracks from telemetry."""
+        """Clear clearances, CAS bind, and radio strip; optionally keep live tracks."""
         for c in self.clearances.values():
             c.active = False
         self.clearances.clear()
         self.active_cas_site = None
+        # Flight strip / armed handoff are procedural, not part of the live picture.
+        # Leaving them set makes the next Ground call "unable" after a retry.
+        self.pending_handoff = None
+        self.flight_strip = None
+        self.control_lane = None
         if self.ownship is not None:
             base = self.ownship.unit_key.split("#")[0]
             self._unit_generation[base] = str(uuid.uuid4())[:8]

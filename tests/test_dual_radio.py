@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from app.control import SESSION
 from app.web_server import app
 from bridge.ingest import TelemetryFrame
-from world.state import WorldState
+from world.state import Ownship, WorldState
 
 
 def test_radio_pair_from_jet_payload():
@@ -83,6 +83,47 @@ def test_control_syncs_active_com():
     body = cfg.json()
     assert body["active_radio"] == 2
     assert abs(body["freq_mhz"] - 138.05) < 0.001
+
+
+def test_state_autoswitch_writes_cockpit_hint(monkeypatch, tmp_path):
+    """Detecting a different TypeName must not 500 /api/state, and must stamp the cockpit hint."""
+    written: dict = {}
+
+    def fake_hint(aircraft_id, profile="DCS", saved_games=None):
+        written["aircraft_id"] = aircraft_id
+        written["profile"] = profile
+        path = tmp_path / "cockpit-hint.json"
+        path.write_text(aircraft_id, encoding="utf-8")
+        return path
+
+    monkeypatch.setattr("bridge.install.write_cockpit_hint", fake_hint)
+    p = SESSION._ensure_platform()
+    monkeypatch.setattr(p, "set_aircraft", lambda *args, **kwargs: written.setdefault("set", args))
+
+    prev_id = SESSION.aircraft_id
+    prev_detected = SESSION.aircraft_detected
+    prev_own = p.world.ownship
+    try:
+        SESSION.aircraft_id = "A-10C_2"
+        SESSION.aircraft_detected = None
+        p.world.ownship = Ownship(
+            unit_key="sync#1",
+            callsign="Colt 11",
+            type_name="F-16C_50",
+            lat=41.61,
+            lon=41.60,
+        )
+        st = TestClient(app).get("/api/state")
+        assert st.status_code == 200
+        body = st.json()
+        assert body["aircraft"]["id"] == "F-16C_50"
+        assert written["aircraft_id"] == "F-16C_50"
+        assert written["profile"] == SESSION.profile
+        assert written["set"][0] == "F-16C_50"
+    finally:
+        SESSION.aircraft_id = prev_id
+        SESSION.aircraft_detected = prev_detected
+        p.world.ownship = prev_own
 
 
 def test_dashboard_has_com2():
