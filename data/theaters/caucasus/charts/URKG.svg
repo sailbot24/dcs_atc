@@ -21,6 +21,9 @@
 <line x1="702.1" y1="525.0" x2="840.3" y2="418.5" stroke="#6a9a6a" stroke-width="10" stroke-linecap="round"/>
 <circle cx="771.2" cy="471.8" r="12" fill="#0b0f0c" stroke="#8fbf8f" stroke-width="1.5"/>
 <text x="771.2" y="475.8" fill="#cfe8cf" text-anchor="middle" font-family="Consolas,monospace" font-size="12" font-weight="700">B</text>
+<line x1="512.0" y1="887.5" x2="702.1" y2="525.0" stroke="#6a9a6a" stroke-width="10" stroke-linecap="round"/>
+<circle cx="607.0" cy="706.3" r="12" fill="#0b0f0c" stroke="#8fbf8f" stroke-width="1.5"/>
+<text x="607.0" y="710.3" fill="#cfe8cf" text-anchor="middle" font-family="Consolas,monospace" font-size="12" font-weight="700">W</text>
 <rect x="299.9" y="472.4" width="44" height="20" fill="#5a2020" stroke="#ff6a6a" stroke-width="1.5"/>
 <text x="321.9" y="487.4" fill="#ffc8c8" text-anchor="middle" font-family="Consolas,monospace" font-size="11">HS 01</text>
 <rect x="680.1" y="472.4" width="44" height="20" fill="#5a2020" stroke="#ff6a6a" stroke-width="1.5"/>
@@ -29,7 +32,7 @@
 <rect x="40" y="1198" width="944" height="280" fill="#111611" stroke="#2a3a2a"/>
 <text x="60" y="1234" fill="#ddd" font-family="Consolas,monospace" font-size="18" font-weight="700">VFR DEPARTURE TAXI</text>
 <text x="60" y="1268" fill="#8fbf8f" font-family="Consolas,monospace" font-size="16">Via Alpha, Bravo, hold short runway 01</text>
-<text x="60" y="1308" fill="#888" font-family="Consolas,monospace" font-size="14">Taxiways: Alpha, Bravo</text>
+<text x="60" y="1308" fill="#888" font-family="Consolas,monospace" font-size="14">Taxiways: Alpha, Bravo, Whiskey</text>
 <text x="60" y="1348" fill="#666" font-family="Consolas,monospace" font-size="13">DCS-ATC · derived layout · for DCS World use only</text>
 <text x="60" y="1383" fill="#555" font-family="Consolas,monospace" font-size="12">ATC speaks in-game sign names where painted; derived elsewhere.</text>
 </svg>

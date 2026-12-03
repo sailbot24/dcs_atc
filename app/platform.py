@@ -96,6 +96,8 @@ class Platform:
                     dep_name, dep_freq = s.callsign, s.frequency_mhz
                 if fac == "TOWER":
                     tower_name, tower_freq = s.callsign, s.frequency_mhz
+            apt_lat = a.get("lat")
+            apt_lon = a.get("lon")
             self.atc_by_icao[icao] = ATCEngine(
                 airport_icao=icao,
                 airport_name=a["name"],
@@ -104,6 +106,7 @@ class Platform:
                 taxi_out=list(taxi_out),
                 taxi_in=list(taxi_in),
                 taxi_routes=taxi_routes,
+                taxi_network=net or None,
                 runway_headings=headings,
                 wind=f"{int(a.get('runways', [{}])[0].get('heading', 130))} at 6",
                 tower_name=tower_name,
@@ -113,6 +116,8 @@ class Platform:
                 awacs_name=awacs_name,
                 awacs_freq=awacs_freq,
                 stations=stations,
+                airport_lat=float(apt_lat) if apt_lat is not None else None,
+                airport_lon=float(apt_lon) if apt_lon is not None else None,
                 discipline=self.discipline,
             )
 
