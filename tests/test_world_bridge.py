@@ -1,6 +1,8 @@
 from pathlib import Path
 
+from awacs.engine import AWACSEngine
 from bridge.ingest import TelemetryIngest, TelemetryFrame
+from jtac.observer import find_observer_sites
 from world.state import WorldState
 
 
@@ -63,3 +65,74 @@ def test_ownship_fallback_from_human_unit():
     assert world.ownship.callsign == "Colt 11"
     assert abs(world.ownship.lat - 42.1) < 1e-6
     assert abs(world.ownship.lon - 42.2) < 1e-6
+
+
+def test_wstype_level_classifies_highland_armor_and_low_helo():
+    """Tbilisi-elevation armor stays a CAS target; a low helo stays an air threat.
+
+    type is wsType level1 from LoGetWorldObjects: 1 air, 2 ground, 4 weapon.
+    """
+    world = WorldState()
+    world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 1.0,
+                "units": [
+                    {
+                        "id": "scout",
+                        "name": "Scout_1",
+                        "type": "2",
+                        "lat": 41.700,
+                        "lon": 44.800,
+                        "alt": 510,
+                        "coalition_id": 2,
+                        "human": False,
+                    },
+                    {
+                        "id": "tank",
+                        "name": "T72_1",
+                        "type": "2",
+                        "lat": 41.708,
+                        "lon": 44.808,
+                        "alt": 520,
+                        "coalition_id": 1,
+                        "human": False,
+                    },
+                    {
+                        "id": "helo",
+                        "name": "Mi8_1",
+                        "type": "1",
+                        "lat": 41.702,
+                        "lon": 44.802,
+                        "alt": 40,
+                        "coalition_id": 1,
+                        "human": False,
+                    },
+                    {
+                        "id": "msl",
+                        "name": "Missile_1",
+                        "type": "4",
+                        "lat": 41.701,
+                        "lon": 44.801,
+                        "alt": 30,
+                        "coalition_id": 1,
+                        "human": False,
+                    },
+                ],
+            }
+        )
+    )
+    by_name = {t.name: t for t in world.tracks.values()}
+    assert by_name["Scout_1"].kind == "ground"
+    assert by_name["T72_1"].kind == "ground"
+    assert by_name["Mi8_1"].kind == "air"
+    assert "Missile_1" not in by_name
+
+    sites = find_observer_sites(world, friendly_coalition=2, radius_nm=3.0)
+    assert len(sites) == 1
+    assert sites[0].observer.name == "Scout_1"
+    assert sites[0].target.name == "T72_1"
+
+    hostiles = {t.name for t in AWACSEngine()._hostile_tracks(world)}
+    assert hostiles == {"Mi8_1"}
