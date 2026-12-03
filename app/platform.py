@@ -211,7 +211,9 @@ class Platform:
                 st.parking_route = list(engine.taxi_in)
             msg = engine.handle(intent, world, station)
             if msg is not None:
-                flight_strip.bind_contact(world, station)
+                # Parking calls release_sortie; do not rebind strip after end-of-sortie.
+                if engine._state(cs).phase != "parking":
+                    flight_strip.bind_contact(world, station)
             return msg
 
         self.router.register_handler("atc", atc_handler)
