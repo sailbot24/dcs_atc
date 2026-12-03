@@ -30,3 +30,27 @@ def test_every_airport_hold_shorts_attached(icao: str):
     net = TaxiNetwork.from_airport_dict(raw)
     for rw, node in net.hold_shorts.items():
         assert net._adj.get(node), f"{icao}: hold-short {node} for {rw} not attached"
+
+
+@pytest.mark.parametrize("icao", sorted(_airports().keys()))
+def test_every_airport_has_apron_exitb_alternate(icao: str):
+    raw = _airports()[icao]
+    segs = raw.get("segments") or []
+    assert any(
+        {s.get("from"), s.get("to")} == {"apron", "exitb"} for s in segs
+    ), f"{icao}: missing Batumi-style apron→exitb alternate"
+
+
+@pytest.mark.parametrize("icao", sorted(_airports().keys()))
+def test_every_airport_both_hold_shorts_routable(icao: str):
+    raw = _airports()[icao]
+    net = TaxiNetwork.from_airport_dict(raw)
+    assert net.hold_shorts, f"{icao}: no hold_shorts"
+    for rw in net.hold_shorts:
+        route = net.route_to_hold_short(rw, start="apron")
+        assert route is not None, f"{icao}: no path to {rw}"
+        assert route.taxiway_names, f"{icao}: empty route to {rw}"
+        canned = (raw.get("routes") or {}).get(f"to_runway_{rw}")
+        assert canned == list(route.taxiway_names), (
+            f"{icao}: canned {canned} != graph {list(route.taxiway_names)} for {rw}"
+        )

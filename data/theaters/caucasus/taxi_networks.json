@@ -97,7 +97,7 @@
           "Charlie"
         ],
         "to_runway_31": [
-          "Bravo",
+          "Whiskey",
           "Delta"
         ],
         "to_parking": [
@@ -117,7 +117,8 @@
       "taxiways": [
         "Bravo",
         "Echo",
-        "Delta"
+        "Delta",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -178,6 +179,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Delta"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -198,8 +204,8 @@
           "Echo"
         ],
         "to_runway_27": [
-          "Bravo",
-          "Echo"
+          "Whiskey",
+          "Delta"
         ],
         "to_parking": [
           "Echo",
@@ -218,7 +224,8 @@
       "taxiways": [
         "Alpha",
         "Bravo",
-        "Charlie"
+        "Charlie",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -279,6 +286,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Charlie"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -299,7 +311,7 @@
           "Bravo"
         ],
         "to_runway_30": [
-          "Alpha",
+          "Whiskey",
           "Charlie"
         ],
         "to_parking": [
@@ -319,7 +331,8 @@
       "taxiways": [
         "Alpha",
         "Bravo",
-        "Charlie"
+        "Charlie",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -380,6 +393,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Charlie"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -400,7 +418,7 @@
           "Bravo"
         ],
         "to_runway_28": [
-          "Alpha",
+          "Whiskey",
           "Charlie"
         ],
         "to_parking": [
@@ -507,7 +525,7 @@
           "Charlie"
         ],
         "to_runway_31L": [
-          "Bravo",
+          "Delta",
           "Alpha"
         ],
         "to_parking": [
@@ -527,7 +545,8 @@
       "taxiways": [
         "Foxtrot",
         "Bravo",
-        "Delta"
+        "Delta",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -588,6 +607,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Delta"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -608,8 +632,8 @@
           "Bravo"
         ],
         "to_runway_31": [
-          "Foxtrot",
-          "Bravo"
+          "Whiskey",
+          "Delta"
         ],
         "to_parking": [
           "Bravo",
@@ -628,7 +652,8 @@
       "taxiways": [
         "Charlie",
         "Delta",
-        "Echo"
+        "Echo",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -689,6 +714,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Echo"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -709,7 +739,7 @@
           "Delta"
         ],
         "to_runway_25": [
-          "Charlie",
+          "Whiskey",
           "Echo"
         ],
         "to_parking": [
@@ -728,7 +758,8 @@
       "active_runway": "07",
       "taxiways": [
         "Alpha",
-        "Bravo"
+        "Bravo",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -789,6 +820,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Bravo"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -809,7 +845,7 @@
           "Bravo"
         ],
         "to_runway_25": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -828,7 +864,8 @@
       "active_runway": "14",
       "taxiways": [
         "Alpha",
-        "Bravo"
+        "Bravo",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -889,6 +926,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Bravo"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -909,7 +951,7 @@
           "Bravo"
         ],
         "to_runway_32": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -928,7 +970,8 @@
       "active_runway": "15",
       "taxiways": [
         "Alpha",
-        "Bravo"
+        "Bravo",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -989,6 +1032,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Bravo"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -1009,7 +1057,7 @@
           "Bravo"
         ],
         "to_runway_33": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -1029,7 +1077,8 @@
       "taxiways": [
         "Alpha",
         "Bravo",
-        "Charlie"
+        "Charlie",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -1090,6 +1139,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Charlie"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -1110,7 +1164,7 @@
           "Bravo"
         ],
         "to_runway_24": [
-          "Alpha",
+          "Whiskey",
           "Charlie"
         ],
         "to_parking": [
@@ -1129,7 +1183,8 @@
       "active_runway": "01",
       "taxiways": [
         "Alpha",
-        "Bravo"
+        "Bravo",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -1190,6 +1245,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Bravo"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -1210,7 +1270,7 @@
           "Bravo"
         ],
         "to_runway_19": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -1230,7 +1290,8 @@
       "taxiways": [
         "Alpha",
         "Bravo",
-        "Charlie"
+        "Charlie",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -1291,6 +1352,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Charlie"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -1311,7 +1377,7 @@
           "Bravo"
         ],
         "to_runway_22": [
-          "Alpha",
+          "Whiskey",
           "Charlie"
         ],
         "to_parking": [
@@ -1330,7 +1396,8 @@
       "active_runway": "04",
       "taxiways": [
         "Alpha",
-        "Bravo"
+        "Bravo",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -1391,6 +1458,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Bravo"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -1411,7 +1483,7 @@
           "Bravo"
         ],
         "to_runway_22": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -1430,7 +1502,8 @@
       "active_runway": "04",
       "taxiways": [
         "Alpha",
-        "Bravo"
+        "Bravo",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -1491,6 +1564,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Bravo"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -1511,7 +1589,7 @@
           "Bravo"
         ],
         "to_runway_22": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -1530,7 +1608,8 @@
       "active_runway": "09",
       "taxiways": [
         "Alpha",
-        "Bravo"
+        "Bravo",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -1591,6 +1670,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Bravo"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -1611,7 +1695,7 @@
           "Bravo"
         ],
         "to_runway_27": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -1631,7 +1715,8 @@
       "taxiways": [
         "Alpha",
         "Bravo",
-        "Charlie"
+        "Charlie",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -1692,6 +1777,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Charlie"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -1712,7 +1802,7 @@
           "Bravo"
         ],
         "to_runway_23L": [
-          "Alpha",
+          "Whiskey",
           "Charlie"
         ],
         "to_parking": [
@@ -1731,7 +1821,8 @@
       "active_runway": "04",
       "taxiways": [
         "Alpha",
-        "Bravo"
+        "Bravo",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -1792,6 +1883,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Bravo"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -1812,7 +1908,7 @@
           "Bravo"
         ],
         "to_runway_22": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -1832,7 +1928,8 @@
       "taxiways": [
         "Alpha",
         "Bravo",
-        "Charlie"
+        "Charlie",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -1893,6 +1990,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Charlie"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -1913,7 +2015,7 @@
           "Bravo"
         ],
         "to_runway_30": [
-          "Alpha",
+          "Whiskey",
           "Charlie"
         ],
         "to_parking": [
@@ -1932,7 +2034,8 @@
       "active_runway": "24",
       "taxiways": [
         "Alpha",
-        "Bravo"
+        "Bravo",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -1993,6 +2096,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Bravo"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -2013,7 +2121,7 @@
           "Bravo"
         ],
         "to_runway_24": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -2032,7 +2140,8 @@
       "active_runway": "08",
       "taxiways": [
         "Alpha",
-        "Bravo"
+        "Bravo",
+        "Whiskey"
       ],
       "nodes": {
         "rwy_a": [
@@ -2093,6 +2202,11 @@
           "from": "exitb",
           "to": "rwy_b",
           "name": "Bravo"
+        },
+        {
+          "from": "apron",
+          "to": "exitb",
+          "name": "Whiskey"
         }
       ],
       "hold_shorts": [
@@ -2113,7 +2227,7 @@
           "Bravo"
         ],
         "to_runway_26": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [

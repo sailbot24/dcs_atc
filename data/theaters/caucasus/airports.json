@@ -28,7 +28,7 @@
           "Charlie"
         ],
         "to_runway_31": [
-          "Bravo",
+          "Whiskey",
           "Delta"
         ],
         "to_parking": [
@@ -68,7 +68,7 @@
           "Delta"
         ],
         "to_runway_25": [
-          "Charlie",
+          "Whiskey",
           "Echo"
         ],
         "to_parking": [
@@ -108,8 +108,8 @@
           "Echo"
         ],
         "to_runway_27": [
-          "Bravo",
-          "Echo"
+          "Whiskey",
+          "Delta"
         ],
         "to_parking": [
           "Echo",
@@ -148,7 +148,7 @@
           "Bravo"
         ],
         "to_runway_25": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -188,7 +188,7 @@
           "Charlie"
         ],
         "to_runway_31L": [
-          "Bravo",
+          "Delta",
           "Alpha"
         ],
         "to_parking": [
@@ -228,8 +228,8 @@
           "Bravo"
         ],
         "to_runway_31": [
-          "Foxtrot",
-          "Bravo"
+          "Whiskey",
+          "Delta"
         ],
         "to_parking": [
           "Bravo",
@@ -268,7 +268,7 @@
           "Bravo"
         ],
         "to_runway_32": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -308,7 +308,7 @@
           "Bravo"
         ],
         "to_runway_30": [
-          "Alpha",
+          "Whiskey",
           "Charlie"
         ],
         "to_parking": [
@@ -348,7 +348,7 @@
           "Bravo"
         ],
         "to_runway_33": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -388,7 +388,7 @@
           "Bravo"
         ],
         "to_runway_24": [
-          "Alpha",
+          "Whiskey",
           "Charlie"
         ],
         "to_parking": [
@@ -428,7 +428,7 @@
           "Bravo"
         ],
         "to_runway_19": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -468,7 +468,7 @@
           "Bravo"
         ],
         "to_runway_22": [
-          "Alpha",
+          "Whiskey",
           "Charlie"
         ],
         "to_parking": [
@@ -508,7 +508,7 @@
           "Bravo"
         ],
         "to_runway_22": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -548,7 +548,7 @@
           "Bravo"
         ],
         "to_runway_22": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -588,7 +588,7 @@
           "Bravo"
         ],
         "to_runway_27": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -628,7 +628,7 @@
           "Bravo"
         ],
         "to_runway_23L": [
-          "Alpha",
+          "Whiskey",
           "Charlie"
         ],
         "to_parking": [
@@ -668,7 +668,7 @@
           "Bravo"
         ],
         "to_runway_22": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -708,7 +708,7 @@
           "Bravo"
         ],
         "to_runway_30": [
-          "Alpha",
+          "Whiskey",
           "Charlie"
         ],
         "to_parking": [
@@ -748,7 +748,7 @@
           "Bravo"
         ],
         "to_runway_24": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
@@ -788,7 +788,7 @@
           "Bravo"
         ],
         "to_runway_28": [
-          "Alpha",
+          "Whiskey",
           "Charlie"
         ],
         "to_parking": [
@@ -828,7 +828,7 @@
           "Bravo"
         ],
         "to_runway_26": [
-          "Alpha",
+          "Whiskey",
           "Bravo"
         ],
         "to_parking": [
