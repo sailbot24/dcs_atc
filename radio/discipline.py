@@ -86,6 +86,10 @@ class RadioDiscipline:
     def best_effort_ambiguous(self) -> bool:
         return self.mode == DisciplineMode.LENIENT
 
+    def require_hold_short_position(self) -> bool:
+        """Standard/strict: Ground→Tower only when jet is near hold-short (words alone insufficient)."""
+        return self.mode in {DisciplineMode.STANDARD, DisciplineMode.STRICT}
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "mode": self.mode.value,
@@ -93,4 +97,5 @@ class RadioDiscipline:
             "require_readback": self.require_readback(),
             "allow_phase_jump": self.allow_phase_jump(),
             "checkin_slots_optional": self.checkin_slots_optional(),
+            "require_hold_short_position": self.require_hold_short_position(),
         }

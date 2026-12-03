@@ -81,6 +81,29 @@ def clear_strip(world: object | None) -> None:
     set_strip(world, None)
 
 
+def release_sortie(world: object | None) -> None:
+    """Clear strip + pending handoff + lane so the instance can serve the next flight."""
+    if world is None:
+        return
+    # clear_pending may recreate an empty strip via sync — wipe strip after.
+    handoff_seq.clear_pending(world)
+    clear_strip(world)
+    if hasattr(world, "control_lane"):
+        setattr(world, "control_lane", None)
+
+
+def region_from_icao(icao: str | None) -> str:
+    """Coarse Caucasus procedure region from ICAO prefix (for later phrase packs)."""
+    code = (icao or "").upper()
+    if code.startswith("UG"):
+        return "georgia"
+    if code.startswith("UR") or code.startswith("XR"):
+        return "russia"
+    if code.startswith("LT") or code.startswith("LC"):
+        return "turkey"
+    return "generic"
+
+
 def _allowed_icao(strip: FlightStrip, facility: str) -> set[str]:
     """ICAOs this airport-scoped facility may serve for the current leg."""
     fac = facility.upper()
