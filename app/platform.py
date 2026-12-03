@@ -267,18 +267,31 @@ class Platform:
 
     def set_aircraft(self, aircraft_id: str, profile: str | None = None) -> None:
         jet = get_aircraft(aircraft_id) or {"id": aircraft_id, "name": aircraft_id}
-        self.kneeboard.configure(
-            aircraft_id=str(jet["id"]),
-            aircraft_name=str(jet.get("name") or jet["id"]),
-            profile=profile or self.dcs_profile,
+        new_id = str(jet["id"])
+        new_profile = profile or self.dcs_profile
+        # COM switches and other configure calls hit this with the same jet.
+        # Reseeding then overwrites the live 9-line with "WAITING FOR 9-LINE".
+        changed = (
+            self.kneeboard.aircraft_id != new_id or self.kneeboard.profile != new_profile
         )
+        self.kneeboard.configure(
+            aircraft_id=new_id,
+            aircraft_name=str(jet.get("name") or jet["id"]),
+            profile=new_profile,
+        )
+        self.dcs_profile = new_profile
+        # Check-in scoring uses this id for role. Leaving the session default
+        # (A-10C II) tasks an AA fighter as CAS whenever a JTAC pair is up.
+        self.awacs.aircraft_id = new_id
+        if not changed:
+            return
         self.kneeboard.seed_blank(
             callsign=self.router.pilot_callsign,
             tasking=self.jtac.tasking_callsign,
             terminal=self.jtac.terminal_callsign,
         )
         icao = self.kneeboard.last_taxi_icao or "UGSB"
-        self.publish_taxi_for_icao(icao)
+        self.publish_taxi_for_icao(icao, force=True)
 
     def publish_taxi_for_icao(self, icao: str | None, *, force: bool = False) -> list:
         from data.loader import safe_icao
