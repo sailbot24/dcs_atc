@@ -159,10 +159,12 @@ class ControlSession:
         self.aircraft_detected = str(raw)
         if not resolved or resolved == self.aircraft_id:
             return
-        self.aircraft_id = resolved
+        # Switch the catalog module first. If that raises, keep the previous id
+        # so the next telemetry poll retries instead of sticking half-applied.
         if self.platform is not None:
             self.platform.set_aircraft(resolved, profile=self.profile)
-            write_cockpit_hint(resolved, profile=self.profile)
+        self.aircraft_id = resolved
+        self._write_cockpit_hint()
 
     def active_freq_mhz(self) -> float:
         self._sync_radios_from_world()

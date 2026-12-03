@@ -32,10 +32,9 @@ class ObserverSite:
 
 
 def _is_ground(t: Track) -> bool:
-    if t.kind == "ground":
-        return True
-    # Export sometimes leaves kind=air for low AI vehicles
-    return (not t.human) and t.alt_ft < 500
+    # Kind is assigned from wsType when Export sends it. Do not re-guess from
+    # altitude here — that pulled low helicopters back into the CAS target list.
+    return t.kind == "ground"
 
 
 def _ground_tracks(world: WorldState, *, friendly_coalition: int, hostile: bool) -> list[Track]:

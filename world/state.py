@@ -26,6 +26,34 @@ def _bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return (math.degrees(math.atan2(y, x)) + 360.0) % 360.0
 
 
+# LoGetWorldObjects Type.level1 (wsTypes.lua), forwarded as unit["type"] by the bridge.
+_WSTYPE_AIR = "1"
+_WSTYPE_SURFACE = frozenset({"2", "3", "5"})  # ground, navy, static
+_WSTYPE_DROP = frozenset({"4", "6"})  # weapon, destroyed
+
+
+def _track_kind(unit: dict[str, Any], alt_m: float) -> str | None:
+    """Classify a picture track as air or ground, or None to drop it.
+
+    Live Export sends wsType level1 in ``type``. A 400 m MSL cutoff marks
+    Tbilisi/Vaziani armor (~495 m) as aircraft and a low helicopter as a
+    vehicle, so CAS and CAP task the wrong object. Frames that omit ``type``
+    (fixtures, older replays) keep that altitude guess.
+    """
+    if unit.get("human"):
+        return "air"
+    level = str(unit.get("type") or "").strip()
+    if level == _WSTYPE_AIR:
+        return "air"
+    if level in _WSTYPE_SURFACE:
+        return "ground"
+    if level in _WSTYPE_DROP:
+        return None
+    if alt_m < 400:
+        return "ground"
+    return "air"
+
+
 @dataclass
 class Track:
     id: str
@@ -157,8 +185,9 @@ class WorldState:
         for u in frame.units:
             tid = str(u.get("id") or u.get("name") or uuid.uuid4())
             alt_m = float(u.get("alt") or 0.0)
-            # Export altitude is MSL meters; treat low non-human tracks as ground for CAS/JTAC.
-            kind = "ground" if (alt_m < 400 and not u.get("human")) else "air"
+            kind = _track_kind(u, alt_m)
+            if kind is None:
+                continue
             new_tracks[tid] = Track(
                 id=tid,
                 name=str(u.get("name") or tid),
@@ -227,13 +256,15 @@ class WorldState:
         self._unit_generation[base] = str(uuid.uuid4())[:8]
 
     def reset_session(self, *, keep_picture: bool = True) -> None:
-        """Clear clearances / CAS bind / strip; optionally keep live tracks from telemetry."""
+        """Clear clearances, CAS bind, and radio strip; optionally keep live tracks."""
         for c in self.clearances.values():
             c.active = False
         self.clearances.clear()
         self.active_cas_site = None
-        self.flight_strip = None
+        # Flight strip / armed handoff are procedural, not part of the live picture.
+        # Leaving them set makes the next Ground call "unable" after a retry.
         self.pending_handoff = None
+        self.flight_strip = None
         self.control_lane = None
         if self.ownship is not None:
             base = self.ownship.unit_key.split("#")[0]

@@ -1,0 +1,3 @@
+{
+  "install": "git config user.name \"Gavin\" && git config user.email \"114064245+sailbot24@users.noreply.github.com\""
+}
