@@ -27,6 +27,17 @@ local function type_name(t)
     return nil
 end
 
+-- LoGetSelfData.Name is the module (A-10C_2). Type is a wsType table whose
+-- level1 is 1 for every aircraft — that digit is not a catalog id.
+local function aircraft_module(s)
+    if type(s) ~= "table" then return nil end
+    if type(s.TypeName) == "string" and s.TypeName ~= "" then return s.TypeName end
+    if type(s.UnitType) == "string" and s.UnitType ~= "" then return s.UnitType end
+    if type(s.Type) == "string" and s.Type ~= "" then return s.Type end
+    if type(s.Name) == "string" and s.Name ~= "" then return s.Name end
+    return nil
+end
+
 local function unit_record(id, u)
     if not u then return nil end
     local ll = u.LatLongAlt or {}
@@ -108,14 +119,7 @@ local function ownship()
     if LoGetVerticalVelocity then
         on_gnd = math.abs(LoGetVerticalVelocity() or 0) < 1.0
     end
-    local ac = nil
-    if type(s.TypeName) == "string" and s.TypeName ~= "" then
-        ac = s.TypeName
-    elseif type(s.UnitType) == "string" and s.UnitType ~= "" then
-        ac = s.UnitType
-    else
-        ac = type_name(s.Type)
-    end
+    local ac = aircraft_module(s)
     return {
         name = s.UnitName or s.Name or "PLAYER",
         group = s.GroupName,

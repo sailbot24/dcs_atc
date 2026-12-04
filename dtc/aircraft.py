@@ -111,6 +111,17 @@ def supports_native_dtc(aircraft: dict[str, Any] | None) -> bool:
     return "dtc" in exports or str(aircraft.get("load_method") or "") == "dtc"
 
 
+def _fragment_in(needle: str, haystack: str) -> bool:
+    """True when ``needle`` is a real module fragment of ``haystack``.
+
+    A one-digit wsType level (``"1"`` for every aircraft) is a substring of
+    ``FA-18C_hornet``, ``F-16C_50``, and ``A-10C_2``. That must not select a jet.
+    """
+    if len(needle) < 4 or needle.isdigit():
+        return False
+    return needle in haystack
+
+
 def resolve_aircraft_id(raw: str | None) -> str | None:
     """Map a DCS TypeName / unit type string onto a catalog id."""
     if not raw:
@@ -132,12 +143,15 @@ def resolve_aircraft_id(raw: str | None) -> str | None:
     }
     if text in aliases:
         return aliases[text]
+    # Live Export's Type table is a wsType, not a module id.
+    if text.isdigit():
+        return None
     upper = text.upper()
     for a in AIRCRAFT_CATALOG:
         aid = str(a["id"])
         name = str(a.get("name") or "")
-        if aid.upper() == upper or upper in aid.upper() or aid.upper() in upper:
+        if aid.upper() == upper or _fragment_in(upper, aid.upper()) or aid.upper() in upper:
             return aid
-        if name and (upper in name.upper() or name.upper() in upper):
+        if name and (_fragment_in(upper, name.upper()) or name.upper() in upper):
             return aid
     return None
