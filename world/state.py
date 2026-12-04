@@ -32,6 +32,25 @@ _WSTYPE_SURFACE = frozenset({"2", "3", "5"})  # ground, navy, static
 _WSTYPE_DROP = frozenset({"4", "6"})  # weapon, destroyed
 
 
+def _module_name(raw: Any) -> str | None:
+    """Aircraft module id from Export. A bare wsType level ("1") is not one."""
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text or text.isdigit():
+        return None
+    return text
+
+
+def _ownship_module(payload: dict[str, Any]) -> str | None:
+    """First real module id on a self-data or human-track record."""
+    for key in ("type_name", "type"):
+        name = _module_name(payload.get(key))
+        if name:
+            return name
+    return None
+
+
 def _track_kind(unit: dict[str, Any], alt_m: float) -> str | None:
     """Classify a picture track as air or ground, or None to drop it.
 
@@ -173,7 +192,7 @@ class WorldState:
                     heading_deg=float(o.get("heading_deg") or 0.0),
                     on_ground=bool(o.get("on_ground", True)),
                     coalition_id=o.get("coalition_id"),
-                    type_name=str(o.get("type")) if o.get("type") is not None else None,
+                    type_name=_ownship_module(o),
                     freq_mhz=r1 or r2,
                     radio1_mhz=r1,
                     radio2_mhz=r2,
@@ -219,7 +238,7 @@ class WorldState:
                         heading_deg=t.heading_deg,
                         on_ground=t.kind == "ground",
                         coalition_id=t.coalition_id,
-                        type_name=str(t.raw.get("type")) if t.raw.get("type") is not None else None,
+                        type_name=_ownship_module(t.raw),
                         freq_mhz=r1 or r2,
                         radio1_mhz=r1,
                         radio2_mhz=r2,
