@@ -216,11 +216,30 @@ local function tick()
 end
 
 -- Prefer cjson; if missing, use a tiny encoder
+local function encode_number(v)
+    -- NaN / inf are not valid JSON; one bad value would drop the whole frame.
+    if v ~= v or v == math.huge or v == -math.huge then
+        return "null"
+    end
+    -- LoGetWorldObjects keys sit near 2^24 and differ by 1 (ED's sample prints
+    -- them with %d). %.6g rounds 16777472 and 16777473 to the same
+    -- 1.67775e+07, so the picture dict keeps one contact and AWACS/JTAC lose
+    -- the other. Integers stay exact; other numbers keep sub-meter lat/lon.
+    local formatted
+    if math.floor(v) == v and math.abs(v) < 1e15 then
+        formatted = string.format("%.0f", v)
+    else
+        formatted = string.format("%.8f", v)
+    end
+    -- sprintf follows the process locale. A comma decimal is not JSON.
+    return (formatted:gsub(",", "."))
+end
+
 local function encode_value(v)
     local t = type(v)
     if t == "nil" then return "null"
     elseif t == "boolean" then return v and "true" or "false"
-    elseif t == "number" then return string.format("%.6g", v)
+    elseif t == "number" then return encode_number(v)
     elseif t == "string" then return string.format("%q", v)
     elseif t == "table" then
         local is_array = (#v > 0)

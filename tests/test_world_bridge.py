@@ -136,3 +136,50 @@ def test_wstype_level_classifies_highland_armor_and_low_helo():
 
     hostiles = {t.name for t in AWACSEngine()._hostile_tracks(world)}
     assert hostiles == {"Mi8_1"}
+
+
+def test_picture_keeps_adjacent_dcs_object_ids():
+    """LoGetWorldObjects ids differ by 1. Both contacts must survive ingest."""
+    world = WorldState()
+    world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 1.0,
+                "units": [
+                    {
+                        "id": 16777472,
+                        "name": "Bandit_1",
+                        "type": "1",
+                        "lat": 42.0,
+                        "lon": 43.0,
+                        "alt": 4000,
+                        "coalition_id": 1,
+                        "human": False,
+                    },
+                    {
+                        "id": 16777473,
+                        "name": "Bandit_2",
+                        "type": "1",
+                        "lat": 42.2,
+                        "lon": 43.2,
+                        "alt": 4200,
+                        "coalition_id": 1,
+                        "human": False,
+                    },
+                ],
+            }
+        )
+    )
+    assert {t.name for t in world.tracks.values()} == {"Bandit_1", "Bandit_2"}
+
+
+def test_telemetry_encoder_does_not_collapse_object_ids():
+    """%.6g maps 16777472 and 16777473 to one JSON number. The exporter must not."""
+    assert format(16777472, ".6g") == format(16777473, ".6g")
+    src = (Path(__file__).resolve().parents[1] / "bridge" / "lua" / "telemetry.lua").read_text(
+        encoding="utf-8"
+    )
+    assert 'string.format("%.6g"' not in src
+    assert "encode_number" in src
+    assert 'string.format("%.0f"' in src
