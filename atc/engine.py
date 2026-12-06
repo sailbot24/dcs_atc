@@ -25,6 +25,30 @@ def _zulu_hhmm(model_time: float | None = None) -> str:
     return time.strftime("%H%M", time.gmtime())
 
 
+def _wind_component(data: dict, *keys: str) -> float | None:
+    for key in keys:
+        if key in data and data[key] is not None:
+            return float(data[key])
+    return None
+
+
+def _atis_wind(north_mps: float, east_mps: float) -> str:
+    """Spoken ATIS wind from a DCS world-axis velocity.
+
+    ``LoGetVectorWindVelocity`` is m/s with x north and z east, pointing
+    where the air is moving. ATIS direction is where that wind comes from.
+    """
+    speed_kt = int(round(math.hypot(north_mps, east_mps) * 1.94384))
+    if speed_kt <= 0:
+        return "calm"
+    to_deg = (math.degrees(math.atan2(east_mps, north_mps)) + 360.0) % 360.0
+    from_deg = (to_deg + 180.0) % 360.0
+    hdg = int(round(from_deg / 10.0) * 10) % 360
+    if hdg == 0:
+        hdg = 360
+    return f"{hdg:03d} at {speed_kt}"
+
+
 def weather_from_world(world: WorldState | None, *, default_wind: str, default_qnh: str) -> dict[str, str]:
     """Derive ATIS wind / QNH strings from Export weather with static fallbacks."""
     wind_txt = default_wind
@@ -33,36 +57,23 @@ def weather_from_world(world: WorldState | None, *, default_wind: str, default_q
     wx = (world.weather if world is not None else None) or {}
 
     wind = wx.get("wind")
-    # Export LoGetVectorWindVelocity: often {x,y,z} m/s in local axes; y vertical.
+    # Export LoGetVectorWindVelocity: {x,y,z} m/s, world axes, y vertical.
     if isinstance(wind, dict):
         try:
-            x = float(wind.get("x") or wind.get("X") or 0.0)
-            z = float(wind.get("z") or wind.get("Z") or wind.get("y") or wind.get("Y") or 0.0)
-            # Prefer horizontal xz when both present
+            north = _wind_component(wind, "x", "X")
             if "z" in wind or "Z" in wind:
-                z = float(wind.get("z") or wind.get("Z") or 0.0)
-                y = float(wind.get("y") or wind.get("Y") or 0.0)
-                speed_ms = math.sqrt(x * x + z * z)
+                east = _wind_component(wind, "z", "Z")
             else:
-                y = float(wind.get("y") or wind.get("Y") or 0.0)
-                speed_ms = math.sqrt(x * x + y * y)
-                z = y
-            speed_kt = int(round(speed_ms * 1.94384))
-            # Meteorological from-direction
-            heading = (math.degrees(math.atan2(x, z)) + 360.0) % 360.0
-            hdg = int(round(heading / 10.0) * 10) % 360
-            if hdg == 0:
-                hdg = 360
-            wind_txt = f"{hdg:03d} at {max(0, speed_kt)}"
+                # 2-component {x, y} with y standing in for the east axis.
+                east = _wind_component(wind, "y", "Y")
+            if north is not None or east is not None:
+                wind_txt = _atis_wind(north or 0.0, east or 0.0)
         except (TypeError, ValueError):
             pass
     elif isinstance(wind, (list, tuple)) and len(wind) >= 2:
         try:
-            x, z = float(wind[0]), float(wind[-1])
-            speed_kt = int(round(math.sqrt(x * x + z * z) * 1.94384))
-            heading = (math.degrees(math.atan2(x, z)) + 360.0) % 360.0
-            hdg = int(round(heading / 10.0) * 10) % 360 or 360
-            wind_txt = f"{hdg:03d} at {max(0, speed_kt)}"
+            # [north, east] or [north, up, east]
+            wind_txt = _atis_wind(float(wind[0]), float(wind[-1]))
         except (TypeError, ValueError):
             pass
 
