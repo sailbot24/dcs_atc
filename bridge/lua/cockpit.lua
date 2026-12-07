@@ -185,6 +185,50 @@ function DCS_ATC_COCKPIT.sample_fuel()
     }
 end
 
+local function payload_station(i, s)
+    -- LoGetPayloadInfo station.weapon is a wsType table, not a display name.
+    -- ED's Export sample resolves it with LoGetNameByType(level1..level4).
+    local weapon = s.weapon or s.Weapon
+    local l1, l2, l3, l4 = 0, 0, 0, 0
+    local name = nil
+    if type(weapon) == "table" then
+        l1 = tonumber(weapon.level1) or 0
+        l2 = tonumber(weapon.level2) or 0
+        l3 = tonumber(weapon.level3) or 0
+        l4 = tonumber(weapon.level4) or 0
+        if LoGetNameByType and (l1 ~= 0 or l2 ~= 0 or l3 ~= 0 or l4 ~= 0) then
+            local ok, n = pcall(LoGetNameByType, l1, l2, l3, l4)
+            if ok and type(n) == "string" and n ~= "" then
+                name = n
+            end
+        end
+    elseif type(weapon) == "string" and weapon ~= "" then
+        name = weapon
+    end
+    if name == nil then
+        if type(s.name) == "string" and s.name ~= "" then
+            name = s.name
+        elseif type(s.CLSID) == "string" and s.CLSID ~= "" then
+            name = s.CLSID
+        elseif type(s.clsid) == "string" and s.clsid ~= "" then
+            name = s.clsid
+        end
+    end
+    if l1 == 0 and l2 == 0 and l3 == 0 and l4 == 0 and name == nil then
+        return nil
+    end
+    return {
+        id = i,
+        name = name,
+        CLSID = s.CLSID or s.clsid,
+        count = s.count or s.Count,
+        level1 = l1,
+        level2 = l2,
+        level3 = l3,
+        level4 = l4,
+    }
+end
+
 function DCS_ATC_COCKPIT.sample_payload()
     local stations = {}
     local source = "none"
@@ -196,12 +240,10 @@ function DCS_ATC_COCKPIT.sample_payload()
             if type(st) == "table" then
                 for i, s in pairs(st) do
                     if type(s) == "table" then
-                        stations[#stations + 1] = {
-                            id = i,
-                            name = s.weapon or s.Weapon or s.name or s.CLSID or s.clsid,
-                            CLSID = s.CLSID or s.clsid,
-                            count = s.count or s.Count,
-                        }
+                        local rec = payload_station(i, s)
+                        if rec then
+                            stations[#stations + 1] = rec
+                        end
                     end
                 end
             end
