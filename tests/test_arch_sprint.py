@@ -11,7 +11,7 @@ from app.web_server import app
 from awacs.director import MissionDirector
 from bridge.ingest import TelemetryFrame
 from bridge.install import BRIDGE_VERSION, ensure_bridge, installed_bridge_version
-from mission.capability import merge_capability
+from mission.capability import classify_payload_stations, merge_capability
 from radio.discipline import DisciplineMode, RadioDiscipline
 from radio.facts import RadioFacts
 from speech.nlu import IntentParser
@@ -94,6 +94,89 @@ def test_fuel_weapons_merge_jet_wins():
     assert cap.weapons_tag == "ag"
     assert cap.weapons_source == "jet"
     assert any("spoken fuel" in n for n in cap.mismatch_notes)
+
+
+def test_live_wstype_stations_are_not_all_air_to_ground():
+    """LoGetPayloadInfo stores weapon as {level1..4}, not a display name."""
+    aim120 = {"name": {"level1": 4, "level2": 4, "level3": 7, "level4": 24}, "count": 2}
+    gbu = {"level1": 4, "level2": 5, "level3": 36, "level4": 11, "name": "GBU-12"}
+    tank = {"name": {"level1": 1, "level2": 3, "level3": 43, "level4": 2}, "count": 1}
+    assert classify_payload_stations([aim120, tank]) == ("aa", ["aa"])
+    tag, details = classify_payload_stations([aim120, gbu])
+    assert tag == "mixed"
+    assert "GBU-12" in details
+    assert classify_payload_stations([{"name": "AIM-120C"}])[0] == "aa"
+    assert classify_payload_stations([{"name": "GBU-12"}])[0] == "ag"
+
+
+def test_fighter_aim120_wstype_stays_cap_with_jtac_picture():
+    """A live AIM-120 table must not be scored as bombs and steal the CAP."""
+    world = WorldState()
+    world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 1,
+                "ownship": {
+                    "name": "Viper_11",
+                    "lat": 41.61,
+                    "lon": 41.60,
+                    "alt": 6000,
+                    "heading_deg": 90,
+                    "type": "F-16C_50",
+                    "coalition_id": 2,
+                    "on_ground": False,
+                },
+                "fuel": {"fuel_kg": 3000},
+                "payload": {
+                    "stations": [
+                        {"name": {"level1": 4, "level2": 4, "level3": 7, "level4": 24}, "count": 4},
+                        {"name": {"level1": 1, "level2": 3, "level3": 43, "level4": 2}, "count": 2},
+                    ]
+                },
+                "units": [
+                    {
+                        "id": "bandit",
+                        "name": "MiG_1",
+                        "type": "1",
+                        "lat": 42.28,
+                        "lon": 41.60,
+                        "alt": 8000,
+                        "heading_deg": 180,
+                        "human": False,
+                        "coalition_id": 1,
+                    },
+                    {
+                        "id": "obs1",
+                        "name": "Scout_1",
+                        "type": "2",
+                        "lat": 41.62,
+                        "lon": 41.605,
+                        "alt": 40,
+                        "heading_deg": 0,
+                        "human": False,
+                        "coalition_id": 2,
+                    },
+                    {
+                        "id": "tgt1",
+                        "name": "T72_1",
+                        "type": "2",
+                        "lat": 41.628,
+                        "lon": 41.612,
+                        "alt": 50,
+                        "heading_deg": 0,
+                        "human": False,
+                        "coalition_id": 1,
+                    },
+                ],
+            }
+        )
+    )
+    assert world.ownship is not None
+    assert world.ownship.weapons_tag == "aa"
+    director = MissionDirector(friendly_coalition=2)
+    task = director.assign_on_checkin(world, callsign="Viper 11", aircraft_id="F-16C_50")
+    assert task.kind == "cap"
 
 
 def test_fuel_spoken_when_no_jet():
