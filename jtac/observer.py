@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from world.state import Track, WorldState
+from world.state import Track, WorldState, is_neutral_coalition
 
 
 @dataclass
@@ -40,7 +40,8 @@ def _is_ground(t: Track) -> bool:
 def _ground_tracks(world: WorldState, *, friendly_coalition: int, hostile: bool) -> list[Track]:
     out: list[Track] = []
     for t in world.tracks.values():
-        if t.coalition_id is None:
+        # CoalitionID 0 is neutral (statics, civilians). Not an observer or a target.
+        if t.coalition_id is None or is_neutral_coalition(t.coalition_id):
             continue
         if not _is_ground(t):
             continue
