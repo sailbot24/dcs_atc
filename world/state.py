@@ -51,6 +51,21 @@ def _ownship_module(payload: dict[str, Any]) -> str | None:
     return None
 
 
+def coalition_int(value: Any) -> int | None:
+    """DCS CoalitionID as int. 0 neutral, 1 red, 2 blue. None if missing."""
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def is_neutral_coalition(value: Any) -> bool:
+    """True for DCS neutral (CoalitionID 0). Not a threat and not a friendly."""
+    return coalition_int(value) == 0
+
+
 def _track_kind(unit: dict[str, Any], alt_m: float) -> str | None:
     """Classify a picture track as air or ground, or None to drop it.
 

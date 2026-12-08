@@ -9,7 +9,7 @@ from radio.facts import RadioFacts
 from radio import handoff as handoff_seq
 from radio import strip as flight_strip
 from radio.router import Station
-from world.state import Track, WorldState
+from world.state import Track, WorldState, is_neutral_coalition
 
 
 def _bullseye_braa(
@@ -257,6 +257,8 @@ class AWACSEngine:
         out: list[Track] = []
         for tr in world.tracks.values():
             if tr.kind != "air" or tr.human:
+                continue
+            if is_neutral_coalition(tr.coalition_id):
                 continue
             if self.coalition_id is not None and tr.coalition_id == self.coalition_id:
                 continue
