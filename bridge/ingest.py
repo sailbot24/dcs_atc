@@ -14,6 +14,15 @@ DEFAULT_PORT = 19090
 log = logging.getLogger("dcs_atc.telemetry")
 
 
+def _optional_float(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 @dataclass
 class TelemetryFrame:
     """One UDP JSON telemetry snapshot from the DCS Export bridge."""
@@ -29,6 +38,8 @@ class TelemetryFrame:
     payload: dict[str, Any] = field(default_factory=dict)
     mission_name: str | None = None
     theater: str | None = None
+    # Seconds from midnight at mission start. Added to model_time for the clock.
+    mission_start_time: float | None = None
     raw: dict[str, Any] = field(default_factory=dict)
     received_at: float = field(default_factory=time.time)
 
@@ -55,6 +66,7 @@ class TelemetryFrame:
             payload=pl,
             mission_name=payload.get("mission_name") or payload.get("mission"),
             theater=payload.get("theater"),
+            mission_start_time=_optional_float(payload.get("mission_start_time")),
             raw=payload,
         )
 

@@ -109,6 +109,8 @@ class WorldState:
 
     def __init__(self) -> None:
         self.model_time: float = 0.0
+        # Seconds from midnight when the mission clock started. 0 if unknown.
+        self.mission_start_s: float = 0.0
         self.ownship: Ownship | None = None
         self.tracks: dict[str, Track] = {}
         self.airdromes: list[dict[str, Any]] = []
@@ -131,6 +133,9 @@ class WorldState:
 
     def apply_frame(self, frame: TelemetryFrame) -> None:
         self.model_time = frame.model_time
+        start_s = getattr(frame, "mission_start_time", None)
+        if start_s is not None:
+            self.mission_start_s = float(start_s)
         self.weather = frame.weather
         self.airdromes = frame.airdromes
         self.radios = self._normalize_radios(frame.radios)
