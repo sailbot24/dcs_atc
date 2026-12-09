@@ -189,11 +189,21 @@ local function mission_info()
     return name
 end
 
+-- LoGetModelTime is seconds since mission start, not the wall clock.
+-- LoGetMissionStartTime is seconds from midnight. ATIS Zulu is the sum.
+local function mission_start_seconds()
+    if not LoGetMissionStartTime then return nil end
+    local ok, start_s = pcall(LoGetMissionStartTime)
+    if ok and type(start_s) == "number" then return start_s end
+    return nil
+end
+
 local function tick()
     seq = seq + 1
     local payload = {
         seq = seq,
         model_time = LoGetModelTime and LoGetModelTime() or 0,
+        mission_start_time = mission_start_seconds(),
         mission_name = mission_info(),
         ownship = ownship(),
         units = collect_units(),
@@ -262,6 +272,7 @@ function LuaExportActivityNextEvent(t)
         local payload = {
             seq = seq,
             model_time = now,
+            mission_start_time = mission_start_seconds(),
             mission_name = mission_info(),
             ownship = ownship(),
             units = collect_units(),

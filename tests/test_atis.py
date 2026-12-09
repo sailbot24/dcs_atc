@@ -23,6 +23,31 @@ def test_weather_from_world_vector_and_pressure():
     assert wx["temp_c"] == "18"
 
 
+def test_atis_zulu_adds_mission_start_to_model_time():
+    """Live Export: model time is elapsed, start time is the clock offset."""
+    eng = ATCEngine(
+        airport_icao="UGSB",
+        airport_name="Batumi",
+        kind="civilian",
+        active_runway="13",
+    )
+    world = WorldState()
+    world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 120,
+                "mission_start_time": 8 * 3600,
+                "units": [],
+            }
+        )
+    )
+    assert world.mission_start_s == 8 * 3600
+    msg = eng.build_atis(world, station_callsign="Batumi Information", callsign="Colt 11")
+    assert "0802" in msg.text
+    assert msg.facts["slots"]["zulu"] == "0802"
+
+
 def test_build_atis_includes_runway_letter_and_weather():
     eng = ATCEngine(
         airport_icao="UGSB",

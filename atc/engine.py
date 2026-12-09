@@ -16,12 +16,23 @@ from radio.router import Station
 from world.state import WorldState, _haversine_nm
 
 
-def _zulu_hhmm(model_time: float | None = None) -> str:
-    if model_time is not None and model_time > 0:
-        # Mission seconds since midnight (best-effort)
-        secs = int(model_time) % 86400
-        hh, mm = divmod(secs // 60, 60)
-        return f"{hh:02d}{mm:02d}"
+def _zulu_hhmm(
+    model_time: float | None = None,
+    *,
+    mission_start_s: float | None = None,
+) -> str:
+    """HHMM Zulu from DCS clocks.
+
+    LoGetModelTime is seconds since mission start. LoGetMissionStartTime is
+    seconds from midnight. The sum is the mission clock. Frames that only
+    carry an absolute model_time (fixtures) still work when start is 0.
+    """
+    if model_time is not None and model_time >= 0:
+        start = float(mission_start_s or 0.0)
+        if model_time > 0 or start > 0:
+            secs = int(model_time + start) % 86400
+            hh, mm = divmod(secs // 60, 60)
+            return f"{hh:02d}{mm:02d}"
     return time.strftime("%H%M", time.gmtime())
 
 
@@ -412,7 +423,10 @@ class ATCEngine:
         temp = wx["temp_c"]
         letter = st.atis_letter
         runway = self.active_runway
-        zulu = _zulu_hhmm(world.model_time if world is not None else None)
+        zulu = _zulu_hhmm(
+            world.model_time if world is not None else None,
+            mission_start_s=(world.mission_start_s if world is not None else None),
+        )
         mil = self.style == "military"
         temp_part = f" Temperature {temp}." if temp else ""
 
