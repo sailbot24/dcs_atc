@@ -22,3 +22,23 @@ def test_ifr_intent():
 def test_cas_checkin():
     intent, _ = IntentParser().parse("Facet, Colt 11, available for CAS")
     assert intent.name == IntentName.CHECK_IN_CAS
+
+
+def test_arrival_is_not_departure_ready():
+    inbound, _ = IntentParser().parse("Batumi Tower, Viper 11, inbound")
+    assert inbound.name == IntentName.REQUEST_LANDING
+    assert not inbound.slots.get("ip_inbound")
+
+    visual, _ = IntentParser().parse("Batumi Tower, Viper 11, request visual approach")
+    assert visual.name == IntentName.REQUEST_LANDING
+
+    field, _ = IntentParser().parse("Batumi Tower, Viper 11, we are visual")
+    assert field.name == IntentName.FIELD_IN_SIGHT
+    assert not field.slots.get("cleared_hot")
+
+    ip, _ = IntentParser().parse("Pointer, Colt 11, IP inbound")
+    assert ip.name == IntentName.READY
+    assert ip.slots.get("ip_inbound") is True
+
+    depart, _ = IntentParser().parse("Batumi Tower, Viper 11, ready for departure")
+    assert depart.name == IntentName.REQUEST_TAKEOFF
