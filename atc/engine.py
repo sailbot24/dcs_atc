@@ -510,12 +510,16 @@ class ATCEngine:
             world.add_clearance(unit_key, "GROUND", "taxi_parking", clr.model_dump())
             return self._msg(station, clr)
 
-        if intent.name in {IntentName.REQUEST_TAXI, IntentName.READY} and st.phase in {
-            "apron",
-            "started",
-            "push",
-            "taxi",
-        }:
+        if (
+            not self._is_arrival(intent)
+            and intent.name in {IntentName.REQUEST_TAXI, IntentName.READY}
+            and st.phase in {
+                "apron",
+                "started",
+                "push",
+                "taxi",
+            }
+        ):
             # ATIS departure runway is authoritative for outbound taxi.
             st.runway = self.active_runway
             route = self._route_for_runway(st.runway)
@@ -567,11 +571,15 @@ class ATCEngine:
             )
 
         # Hold short / ready on Ground → authorize Contact|Switch Tower (position-gated).
-        if st.phase == "holding" and intent.name in {
-            IntentName.READY,
-            IntentName.REQUEST_TAKEOFF,
-            IntentName.LINE_UP,
-        }:
+        if (
+            not self._is_arrival(intent)
+            and st.phase == "holding"
+            and intent.name in {
+                IntentName.READY,
+                IntentName.REQUEST_TAKEOFF,
+                IntentName.LINE_UP,
+            }
+        ):
             near = self.at_hold_short(world)
             if near is False and self.discipline.require_hold_short_position():
                 return RadioMessage(
@@ -629,14 +637,18 @@ class ATCEngine:
             world.add_clearance(unit_key, "TOWER", "lineup", clr.model_dump())
             return self._msg(station, clr)
 
-        if intent.name in {IntentName.REQUEST_TAKEOFF, IntentName.READY} and st.phase in {
-            "holding",
-            "lined_up",
-            "taxi",
-            "apron",
-            "started",
-            "push",
-        }:
+        if (
+            not self._is_arrival(intent)
+            and intent.name in {IntentName.REQUEST_TAKEOFF, IntentName.READY}
+            and st.phase in {
+                "holding",
+                "lined_up",
+                "taxi",
+                "apron",
+                "started",
+                "push",
+            }
+        ):
             # Military: prefer line-up first if still holding and they said ready without takeoff
             if (
                 self.style == "military"
@@ -707,7 +719,7 @@ class ATCEngine:
             msg = self._msg(station, clr)
             return msg
 
-        if intent.name == IntentName.REQUEST_LANDING or intent.name == IntentName.FIELD_IN_SIGHT:
+        if self._is_arrival(intent):
             st.phase = "inbound"
             clr = Clearance(kind="landing", facility="TOWER", callsign=cs, runway=st.runway)
             st.last_clearance = clr
@@ -745,6 +757,26 @@ class ATCEngine:
             callsign=cs,
             text=f"{cs}, {station.callsign}, {self.airport_name} tower, go ahead.",
         )
+
+    @staticmethod
+    def _is_arrival(intent: Intent) -> bool:
+        """Arrival call. Must not be authorized as taxi-out or takeoff.
+
+        A new tower contact defaults to phase ``apron``. "Inbound" and "visual"
+        used to share the departure READY intent, so the first arrival call was
+        cleared for takeoff.
+        """
+        if intent.name in {IntentName.REQUEST_LANDING, IntentName.FIELD_IN_SIGHT}:
+            return True
+        if intent.slots.get("ip_inbound"):
+            return True
+        # Only READY is ambiguous with departure. Taxi/takeoff intents stay departures.
+        if intent.name != IntentName.READY:
+            return False
+        lower = (intent.transcript or "").lower()
+        if "takeoff" in lower or "take off" in lower or "departure" in lower:
+            return False
+        return "inbound" in lower or "visual" in lower
 
     def _check_readback(
         self,

@@ -136,17 +136,30 @@ class IntentParser:
             name = IntentName.REQUEST_TAKEOFF
         elif any(k in lower for k in ("request taxi", "ready to taxi", "taxi to runway", "taxi")):
             name = IntentName.REQUEST_TAXI
-        elif "ip inbound" in lower or (
-            re.search(r"\binbound\b", lower) and not any(k in lower for k in ("landing", "full stop", "to land"))
-        ):
+        elif "ip inbound" in lower:
+            # JTAC push. A plain "inbound" is an arrival, not this.
             name = IntentName.READY
             slots["ip_inbound"] = True
-        elif any(k in lower for k in ("request landing", "full stop", "to land", "landing", "inbound for landing")):
+        elif re.search(r"\binbound\b", lower):
             name = IntentName.REQUEST_LANDING
+        elif any(
+            k in lower
+            for k in (
+                "request landing",
+                "full stop",
+                "to land",
+                "landing",
+                "visual approach",
+            )
+        ):
+            name = IntentName.REQUEST_LANDING
+        elif "visual" in lower and "cleared hot" not in lower and "in hot" not in lower:
+            # "We're visual" / "field visual" is an arrival call, not a weapons release.
+            name = IntentName.FIELD_IN_SIGHT
         elif any(k in lower for k in ("holding short", "hold short")):
             name = IntentName.READY
             slots["holding_short"] = True
-        elif any(k in lower for k in ("cleared hot", "request hot", "in hot", "eyes on", "visual")):
+        elif any(k in lower for k in ("cleared hot", "request hot", "in hot", "eyes on")):
             name = IntentName.READY
             slots["cleared_hot"] = True
         elif re.search(r"\bready\b", lower):
