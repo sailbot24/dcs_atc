@@ -73,6 +73,29 @@ def test_ifr_clearance():
     assert "UGKO" in r.message.text or "cleared" in r.message.text.lower()
 
 
+def test_ifr_to_tbilisi_is_not_cleared_back_to_batumi():
+    p = Platform(kneeboard=False, callsign="Viper 11")
+    r = p.speech.handle_text(
+        "Batumi Clearance, Viper 11, request IFR to Tbilisi",
+        freq_mhz=129.75,
+    )
+    assert r.message.clearance is not None
+    assert r.message.clearance.kind == "ifr"
+    assert r.message.clearance.text_items.get("dest") == "UGTB"
+    assert "cleared to UGTB" in r.message.text
+
+
+def test_ifr_unknown_destination_is_not_rewritten_to_kutaisi():
+    p = Platform(kneeboard=False, callsign="Viper 11")
+    r = p.speech.handle_text(
+        "Batumi Clearance, Viper 11, request IFR to Nellis",
+        freq_mhz=129.75,
+    )
+    assert r.message.clearance is None
+    assert "say destination" in r.message.text.lower()
+    assert "UGKO" not in r.message.text
+
+
 def test_awacs_picture_and_braa():
     p = Platform(kneeboard=False, callsign="Viper 11")
     _load_sample_world(p)
