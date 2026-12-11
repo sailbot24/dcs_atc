@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -29,6 +30,56 @@ class IFRPilotState:
     squawk: str | None = None
     phase: str = "filed"  # filed | cleared | departed | center | approach | tower
     style: str = "civilian"
+
+
+# Spoken names for Caucasus fields. Longer aliases are matched first so
+# "krasnodar center" is not read as Pashkovsky.
+DEST_BY_NAME: dict[str, str] = {
+    "batumi": "UGSB",
+    "kutaisi": "UGKO",
+    "senaki": "UGKS",
+    "senaki-kolkhi": "UGKS",
+    "kobuleti": "UGSK",
+    "tbilisi": "UGTB",
+    "tbilisi-lochini": "UGTB",
+    "lochini": "UGTB",
+    "vaziani": "UG27",
+    "soganlug": "UG24",
+    "sukhumi": "UGSS",
+    "sukhumi-babushara": "UGSS",
+    "gudauta": "UG23",
+    "sochi": "URSS",
+    "sochi-adler": "URSS",
+    "adler": "URSS",
+    "gelendzhik": "URKG",
+    "anapa": "URKA",
+    "anapa-vityazevo": "URKA",
+    "krymsk": "URKW",
+    "novorossiysk": "URKN",
+    "krasnodar center": "URKL",
+    "krasnodar-center": "URKL",
+    "krasnodar pashkovsky": "URKK",
+    "krasnodar-pashkovsky": "URKK",
+    "krasnodar": "URKK",
+    "maykop": "URKM",
+    "maykop-khanskaya": "URKM",
+    "mineralnye vody": "URMM",
+    "mineralnye": "URMM",
+    "nalchik": "URMN",
+    "beslan": "URMO",
+    "mozdok": "XRMF",
+}
+_DEST_ALIASES: tuple[str, ...] = tuple(sorted(DEST_BY_NAME, key=len, reverse=True))
+_KNOWN_DEST_ICAO = frozenset(DEST_BY_NAME.values())
+
+
+def match_dest_alias(text: str) -> str | None:
+    """Longest spoken field name present in ``text``, if any."""
+    lower = text.lower()
+    for alias in _DEST_ALIASES:
+        if re.search(rf"\b{re.escape(alias)}\b", lower):
+            return alias
+    return None
 
 
 class IFRPlanner:
@@ -181,8 +232,16 @@ class IFREngine:
         if intent.name == IntentName.REQUEST_IFR_CLEARANCE or (
             facility == "CLEARANCE" and intent.name in {IntentName.UNKNOWN, IntentName.READY, IntentName.REQUEST_IFR_CLEARANCE}
         ):
-            dest_name = str(intent.slots.get("dest") or "Kutaisi")
-            dest_icao = self._resolve_dest(dest_name)
+            spoken = intent.slots.get("dest")
+            # Bare "request IFR" still defaults to Kutaisi. A named field that
+            # is not in the theater must not be rewritten to that default.
+            dest_icao = self._resolve_dest(str(spoken)) if spoken else self._resolve_dest("Kutaisi")
+            if not dest_icao:
+                return RadioMessage(
+                    facility=station.callsign,
+                    callsign=cs,
+                    text=f"{cs}, {station.callsign}, say destination.",
+                )
             plan = self.planner.plan(origin, dest_icao)
             sq = self.planner.allocate_squawk()
             dep_name, dep_freq = self._freq(origin, "DEPARTURE")
@@ -330,16 +389,11 @@ class IFREngine:
             text=f"{cs}, {station.callsign}, go ahead.",
         )
 
-    def _resolve_dest(self, name: str) -> str:
-        n = name.strip().lower()
-        mapping = {
-            "batumi": "UGSB",
-            "kutaisi": "UGKO",
-            "senaki": "UGKS",
-            "kobuleti": "UGSK",
-            "sochi": "URSS",
-            "anapa": "URKA",
-        }
-        if n.upper().startswith("UG") or n.upper().startswith("UR"):
-            return n.upper()
-        return mapping.get(n, "UGKO")
+    def _resolve_dest(self, name: str) -> str | None:
+        n = " ".join(name.strip().lower().split())
+        if n in DEST_BY_NAME:
+            return DEST_BY_NAME[n]
+        code = re.sub(r"[^a-z0-9]", "", n).upper()
+        if code in _KNOWN_DEST_ICAO:
+            return code
+        return None

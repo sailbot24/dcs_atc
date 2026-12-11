@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 
+from ifr.planner import match_dest_alias
 from radio.contracts import Intent, IntentName
 from radio.discipline import RadioDiscipline
 from speech.metrics import Timer
@@ -40,20 +41,22 @@ class IntentParser:
             name = IntentName.UNABLE
         elif any(k in lower for k in ("request ifr", "ifr to", "clearance to", "request clearance", "ifr clearance")):
             name = IntentName.REQUEST_IFR_CLEARANCE
+            # Prefer the field named after to/for. A whole-transcript scan
+            # treats "Batumi Clearance" as the destination and clears the
+            # flight back to the departure airport.
             dest = None
-            to_match = re.search(
-                r"\b(?:to|for)\s+(batumi|kutaisi|senaki|kobuleti|sochi|anapa|nellis)\b",
-                lower,
-            )
+            to_match = re.search(r"\b(?:to|for)\s+(.+)$", lower)
             if to_match:
-                dest = to_match.group(1).title()
+                tail = to_match.group(1)
+                dest = match_dest_alias(tail)
+                if dest is None:
+                    tok = re.match(r"([a-z0-9-]{3,})", tail.strip())
+                    if tok:
+                        dest = tok.group(1)
             else:
-                for token in ("kutaisi", "senaki", "kobuleti", "sochi", "anapa", "nellis", "batumi"):
-                    if token in lower:
-                        dest = token.title()
-                        break
+                dest = match_dest_alias(lower)
             if dest:
-                slots["dest"] = dest
+                slots["dest"] = " ".join(part.capitalize() for part in dest.split())
         elif any(k in lower for k in ("field in sight", "runway in sight", "airport in sight", "visual the field")):
             name = IntentName.FIELD_IN_SIGHT
         elif any(k in lower for k in ("bogey dope", "bogeydope", "braa")):
