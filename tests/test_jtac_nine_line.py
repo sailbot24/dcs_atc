@@ -139,6 +139,48 @@ def test_no_observer_in_range_holds_tasking():
     assert "no observer" in plan.message.text.lower()
 
 
+def _to_readback(p: Platform) -> None:
+    _cas_world(p)
+    p.set_tuned_freq(249.0)
+    p.speech.handle_text(
+        "Facet, Colt 11, two GBU-12, twenty minutes, available for CAS",
+        freq_mhz=249.0,
+    )
+    p.set_tuned_freq(249.5)
+    p.speech.handle_text("Pointer, Colt 11, IP inbound", freq_mhz=249.5)
+    nine = p.speech.handle_text("Pointer, Colt 11, ready to copy", freq_mhz=249.5)
+    nl = nine.message.tasking.nine_line
+    readback = (
+        f"Colt 11, line 4 {nl['line4']}, line 6 {nl['line6']}, "
+        f"restrictions {' '.join(nl['restrictions'])}"
+    )
+    rb = p.speech.handle_text(readback, freq_mhz=249.5)
+    assert "readback correct" in rb.message.text.lower()
+
+
+def test_eyes_on_does_not_clear_hot():
+    """The brief says call eyes on, then request cleared hot. Eyes on is not the clearance."""
+    p = Platform(kneeboard=False, callsign="Colt 11")
+    _to_readback(p)
+    eyes = p.speech.handle_text("Pointer, Colt 11, eyes on", freq_mhz=249.5)
+    text = eyes.message.text.lower()
+    assert "copy eyes on" in text
+    assert "pointer, cleared hot" not in text
+    assert "request cleared hot when ready" in text
+
+    hot = p.speech.handle_text("Pointer, Colt 11, request cleared hot", freq_mhz=249.5)
+    assert "pointer, cleared hot" in hot.message.text.lower()
+
+
+def test_visual_on_terminal_does_not_clear_hot():
+    p = Platform(kneeboard=False, callsign="Colt 11")
+    _to_readback(p)
+    vis = p.speech.handle_text("Pointer, Colt 11, visual", freq_mhz=249.5)
+    text = vis.message.text.lower()
+    assert "copy visual" in text
+    assert "pointer, cleared hot" not in text
+
+
 def test_bad_readback_rejected():
     p = Platform(kneeboard=False, callsign="Colt 11")
     _cas_world(p)

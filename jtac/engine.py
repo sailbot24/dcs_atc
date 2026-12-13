@@ -210,9 +210,39 @@ class JTACEngine:
         ):
             return self._pass_nine_line(cs, st, station, world)
 
-        if intent.slots.get("cleared_hot") or any(
-            k in lower for k in ("cleared hot", "request hot", "in hot", "eyes on", "visual")
-        ):
+        # Target ID is not a release. The brief tells the pilot to call eyes on,
+        # then request cleared hot — the ID call must not authorize weapons.
+        explicit_hot = any(k in lower for k in ("cleared hot", "request hot", "in hot"))
+        sees_target = (
+            not explicit_hot
+            and "inbound" not in lower
+            and any(k in lower for k in ("eyes on", "visual"))
+        )
+        if sees_target:
+            seen = "eyes on" if "eyes on" in lower else "visual"
+            if st.phase == "cleared_hot":
+                text = f"{cs}, {station.callsign}, copy {seen}, you are cleared hot."
+            elif st.phase == "readback_ok":
+                text = (
+                    f"{cs}, {station.callsign}, copy {seen}. "
+                    f"Request cleared hot when ready."
+                )
+            elif st.phase == "nine_passed":
+                text = (
+                    f"{cs}, {station.callsign}, copy {seen}. "
+                    f"Read back line 4, line 6, and restrictions."
+                )
+            else:
+                text = f"{cs}, {station.callsign}, copy {seen}. Continue."
+            return RadioMessage(
+                facility=station.callsign,
+                callsign=cs,
+                text=text,
+                tasking=st.assignment,
+                expect_readback=st.phase == "nine_passed",
+            )
+
+        if explicit_hot:
             if st.phase not in {"readback_ok", "cleared_hot"}:
                 return RadioMessage(
                     facility=station.callsign,
