@@ -126,6 +126,55 @@ def test_state_autoswitch_writes_cockpit_hint(monkeypatch, tmp_path):
         p.world.ownship = prev_own
 
 
+def test_resolve_aircraft_id_ignores_wstype_level():
+    from dtc.aircraft import A10, HORNET, VIPER, resolve_aircraft_id
+
+    assert resolve_aircraft_id("1") is None
+    assert resolve_aircraft_id("2") is None
+    assert resolve_aircraft_id("4") is None
+    assert resolve_aircraft_id("A-10C_2") == A10
+    assert resolve_aircraft_id("F-16C_50") == VIPER
+    assert resolve_aircraft_id("FA-18C_hornet") == HORNET
+    assert resolve_aircraft_id("A-10C") == A10
+    assert resolve_aircraft_id("Hornet") == HORNET
+
+
+def test_state_autoswitch_ignores_wstype_level(monkeypatch, tmp_path):
+    """A live frame whose type is wsType level 1 must not retarget the session at the Hornet."""
+    written: dict = {}
+
+    def fake_hint(aircraft_id, profile="DCS", saved_games=None):
+        written["aircraft_id"] = aircraft_id
+        return tmp_path / "cockpit-hint.json"
+
+    monkeypatch.setattr("bridge.install.write_cockpit_hint", fake_hint)
+    p = SESSION._ensure_platform()
+    monkeypatch.setattr(p, "set_aircraft", lambda *args, **kwargs: written.setdefault("set", args))
+
+    prev_id = SESSION.aircraft_id
+    prev_detected = SESSION.aircraft_detected
+    prev_own = p.world.ownship
+    try:
+        SESSION.aircraft_id = "A-10C_2"
+        SESSION.aircraft_detected = None
+        p.world.ownship = Ownship(
+            unit_key="sync#wstype",
+            callsign="Colt 11",
+            type_name="1",
+            lat=41.61,
+            lon=41.60,
+        )
+        st = TestClient(app).get("/api/state")
+        assert st.status_code == 200
+        body = st.json()
+        assert body["aircraft"]["id"] == "A-10C_2"
+        assert "set" not in written
+    finally:
+        SESSION.aircraft_id = prev_id
+        SESSION.aircraft_detected = prev_detected
+        p.world.ownship = prev_own
+
+
 def test_dashboard_has_com2():
     client = TestClient(app)
     html = client.get("/").text

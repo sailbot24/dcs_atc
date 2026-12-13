@@ -9,7 +9,7 @@ from typing import Any
 
 MANAGED_BEGIN = "-- BEGIN DCS-ATC MANAGED EXPORT"
 MANAGED_END = "-- END DCS-ATC MANAGED EXPORT"
-BRIDGE_VERSION = "0.2.1"
+BRIDGE_VERSION = "0.2.2"
 KNOWN_PROFILES = ("DCS", "DCS.openbeta")
 _PROFILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 

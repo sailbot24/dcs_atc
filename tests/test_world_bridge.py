@@ -36,6 +36,78 @@ def test_clearance_lifecycle_on_identity_change():
     assert all(not c.active for c in world.clearances.values() if c.unit_key == key1)
 
 
+def test_wstype_level_is_not_an_ownship_module():
+    """Live LoGetSelfData.Type.level1 is 1 for every aircraft. That must not become the module."""
+    world = WorldState()
+    world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 1.0,
+                "ownship": {
+                    "name": "Colt 11",
+                    "lat": 41.61,
+                    "lon": 41.60,
+                    "alt": 10,
+                    "type": "1",
+                    "type_name": "1",
+                },
+                "units": [],
+            }
+        )
+    )
+    assert world.ownship is not None
+    assert world.ownship.type_name is None
+
+    world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 2,
+                "model_time": 2.0,
+                "ownship": {
+                    "name": "Colt 11",
+                    "group": "G1",
+                    "lat": 41.61,
+                    "lon": 41.60,
+                    "alt": 10,
+                    "type": "1",
+                    "type_name": "A-10C_2",
+                },
+                "units": [],
+            }
+        )
+    )
+    assert world.ownship.type_name == "A-10C_2"
+
+
+def test_human_fallback_ignores_wstype_level():
+    world = WorldState()
+    world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 1.0,
+                "ownship": None,
+                "units": [
+                    {
+                        "id": "p1",
+                        "name": "Colt_11",
+                        "type": "1",
+                        "lat": 42.1,
+                        "lon": 42.2,
+                        "alt": 20,
+                        "human": True,
+                        "coalition_id": 2,
+                    }
+                ],
+            }
+        )
+    )
+    assert world.ownship is not None
+    assert world.ownship.callsign == "Colt 11"
+    assert world.ownship.type_name is None
+
+
 def test_ownship_fallback_from_human_unit():
     world = WorldState()
     world.apply_frame(
