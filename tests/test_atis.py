@@ -12,15 +12,36 @@ from world.state import WorldState
 
 def test_weather_from_world_vector_and_pressure():
     world = WorldState()
+    # +z is eastward velocity (air moving east) → meteorological wind 270 at ~8 kt.
     world.weather = {
-        "wind": {"x": 0.0, "y": 0.0, "z": 4.115},  # ~8 kt from north-ish
+        "wind": {"x": 0.0, "y": 0.0, "z": 4.115},
         "pressure": 760.0,
         "temperature_c": 18,
     }
     wx = weather_from_world(world, default_wind="calm", default_qnh="2992")
-    assert "at 8" in wx["wind"]
-    assert wx["qnh"] == "2992" or len(wx["qnh"]) == 4
+    assert wx["wind"] == "270 at 8"
+    assert wx["qnh"] == "2992"
     assert wx["temp_c"] == "18"
+
+
+def test_weather_from_world_cardinal_directions():
+    """A zero component must stay zero — it is not a missing axis."""
+    world = WorldState()
+    v = 5.144  # ~10 kt
+
+    def spoken(north: float, east: float, *, up: float = 0.0) -> str:
+        world.weather = {"wind": {"x": north, "y": up, "z": east}}
+        return weather_from_world(world, default_wind="999 at 99", default_qnh="2992")["wind"]
+
+    assert spoken(-v, 0.0, up=3.0).startswith("360 at")
+    assert spoken(0.0, -v).startswith("090 at")
+    assert spoken(v, 0.0).startswith("180 at")
+    assert spoken(0.0, v).startswith("270 at")
+    assert spoken(0.0, 0.0) == "calm"
+    # [north, up, east] — same west wind as the dict case
+    world.weather = {"wind": [0.0, 0.0, 4.115]}
+    assert weather_from_world(world, default_wind="999 at 99", default_qnh="2992")["wind"] == "270 at 8"
+    assert weather_from_world(WorldState(), default_wind="130 at 6", default_qnh="2992")["wind"] == "130 at 6"
 
 
 def test_build_atis_includes_runway_letter_and_weather():
