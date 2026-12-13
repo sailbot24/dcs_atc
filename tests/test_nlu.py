@@ -19,6 +19,16 @@ def test_ifr_intent():
     assert intent.slots.get("dest") == "Kutaisi"
 
 
+def test_ifr_to_tbilisi_is_not_the_batumi_callsign():
+    intent, _ = IntentParser().parse("Batumi Clearance, Viper 11, request IFR to Tbilisi")
+    assert intent.slots.get("dest") == "Tbilisi"
+
+
+def test_ifr_unknown_field_is_passed_through():
+    intent, _ = IntentParser().parse("Batumi Clearance, Viper 11, request IFR to Nellis")
+    assert intent.slots.get("dest") == "Nellis"
+
+
 def test_cas_checkin():
     intent, _ = IntentParser().parse("Facet, Colt 11, available for CAS")
     assert intent.name == IntentName.CHECK_IN_CAS
