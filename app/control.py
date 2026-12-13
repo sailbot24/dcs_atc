@@ -18,6 +18,7 @@ from dtc.package import build_cas_waypoints
 from jtac.observer import pick_observer_site
 from radio.discipline import RadioDiscipline
 from radio.router import Station
+from speech.asr import DEFAULT_ASR_ENGINE, asr_backend_label, normalize_asr_engine
 
 log = get_logger("session")
 
@@ -47,6 +48,7 @@ class ControlSession:
         self.kneeboard = True
         self.asr_enabled = False
         self.tts_enabled = False
+        self.asr_engine = DEFAULT_ASR_ENGINE
         self.platform: Platform | None = None
         self.ingest: TelemetryIngest | None = None
         self.telemetry_mode = "idle"  # idle | listening | replay
@@ -104,6 +106,7 @@ class ControlSession:
                     kneeboard=self.kneeboard,
                     enable_asr=self.asr_enabled,
                     prefer_pocket_tts=self.tts_enabled,
+                    asr_engine=self.asr_engine,
                     discipline=self.discipline,
                 )
                 self.platform.set_tuned_freq(self.freq_mhz)
@@ -242,10 +245,11 @@ class ControlSession:
                     "mode": "ptt+text",
                     "asr_enabled": self.asr_enabled,
                     "tts_enabled": self.tts_enabled,
-                    "asr_backend": "faster-whisper int8 (local)" if self.asr_enabled else "off",
+                    "asr_engine": self.asr_engine,
+                    "asr_backend": asr_backend_label(self.asr_engine, enabled=self.asr_enabled),
                     "tts_backend": "pocket-tts (local stream)" if self.tts_enabled else "silent/template",
                     "nlu": "constrained grammar (no LLM on hot path)",
-                    "web_note": "PTT binds live under Settings (COM1/COM2 key or HOTAS). Hold to TX on that radio; jet channels when telemetry is live. ATIS auto-plays while tuned.",
+                    "web_note": "PTT binds live under Settings (COM1/COM2 key or HOTAS). Hold to TX on that radio; jet channels when telemetry is live. ATIS auto-plays while tuned. ASR engine loads on first PTT and stays resident.",
                 },
                 "log": [{"ts": e.ts, "kind": e.kind, "text": e.text} for e in self.log[-50:]],
             }
@@ -457,6 +461,11 @@ class ControlSession:
             if "tts_enabled" in req:
                 self.tts_enabled = bool(req["tts_enabled"])
                 voice_changed = True
+            if "asr_engine" in req and req["asr_engine"] is not None:
+                new_engine = normalize_asr_engine(str(req["asr_engine"]))
+                if new_engine != self.asr_engine:
+                    self.asr_engine = new_engine
+                    voice_changed = True
 
             if restart or self.platform is None:
                 self.platform = None
@@ -470,6 +479,7 @@ class ControlSession:
                     self.platform.configure_speech(
                         enable_asr=self.asr_enabled,
                         prefer_pocket_tts=self.tts_enabled,
+                        asr_engine=self.asr_engine,
                     )
             self._write_cockpit_hint()
             freq = self.active_freq_mhz()
@@ -477,7 +487,8 @@ class ControlSession:
             self._log(
                 "system",
                 f"Configured {self.aircraft_id} / {self.callsign} · COM{self.active_radio} "
-                f"{freq:.3f} (ASR={'on' if self.asr_enabled else 'off'} TTS={'on' if self.tts_enabled else 'off'})",
+                f"{freq:.3f} (ASR={'on' if self.asr_enabled else 'off'}/{self.asr_engine} "
+                f"TTS={'on' if self.tts_enabled else 'off'})",
             )
             return self.snapshot()
 

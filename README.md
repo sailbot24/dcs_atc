@@ -4,7 +4,7 @@ Fly Solo–first local AI radio for DCS World: ATC (VFR→IFR), flight planning,
 
 **Design rules**
 - Procedure engines authorize clearances; speech models only transcribe, map intent, and speak.
-- Local ASR/TTS on the hot path (faster-whisper + template phraseology + streaming TTS).
+- Local ASR/TTS on the hot path (faster-whisper by default, optional Moonshine Tiny ONNX; template phraseology + streaming TTS).
 - Latency budget: ≤800 ms PTT-release → first audio on short calls.
 
 This project uses **[uv](https://docs.astral.sh/uv/)** for the Python toolchain (not pip).
@@ -85,6 +85,7 @@ uv sync --extra dev
 uv run pytest tests
 uv add <package>          # runtime dep
 uv add --optional dev <package>
+uv sync --extra moonshine # optional Moonshine Tiny ONNX ASR (Settings → ASR engine)
 ```
 
 ## License

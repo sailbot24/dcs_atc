@@ -16,7 +16,7 @@ from kneeboard.publisher import KneeboardPublisher
 from radio.discipline import RadioDiscipline
 from radio import strip as flight_strip
 from radio.router import RadioRouter, Station
-from speech.asr import LocalASR
+from speech.asr import DEFAULT_ASR_ENGINE, build_asr, normalize_asr_engine
 from speech.pipeline import SpeechPipeline
 from speech.tts import LocalTTS
 from world.state import WorldState
@@ -56,6 +56,7 @@ class Platform:
         theater: str = "caucasus",
         enable_asr: bool = False,
         prefer_pocket_tts: bool = False,
+        asr_engine: str = DEFAULT_ASR_ENGINE,
         callsign: str = "Viper 11",
         aircraft_id: str = A10,
         dcs_profile: str = "DCS",
@@ -257,23 +258,32 @@ class Platform:
 
         self.enable_asr = enable_asr
         self.prefer_pocket_tts = prefer_pocket_tts
+        self.asr_engine = normalize_asr_engine(asr_engine)
         self.speech = SpeechPipeline(
             router=self.router,
             world=self.world,
-            asr=LocalASR(enabled=enable_asr),
+            asr=build_asr(engine=self.asr_engine, enabled=enable_asr),
             tts=LocalTTS(prefer_pocket=prefer_pocket_tts),
             discipline=self.discipline,
         )
 
-    def configure_speech(self, *, enable_asr: bool | None = None, prefer_pocket_tts: bool | None = None) -> None:
+    def configure_speech(
+        self,
+        *,
+        enable_asr: bool | None = None,
+        prefer_pocket_tts: bool | None = None,
+        asr_engine: str | None = None,
+    ) -> None:
         if enable_asr is not None:
             self.enable_asr = enable_asr
         if prefer_pocket_tts is not None:
             self.prefer_pocket_tts = prefer_pocket_tts
+        if asr_engine is not None:
+            self.asr_engine = normalize_asr_engine(asr_engine)
         self.speech = SpeechPipeline(
             router=self.router,
             world=self.world,
-            asr=LocalASR(enabled=self.enable_asr),
+            asr=build_asr(engine=self.asr_engine, enabled=self.enable_asr),
             tts=LocalTTS(prefer_pocket=self.prefer_pocket_tts),
             discipline=self.discipline,
         )

@@ -866,9 +866,14 @@
       <div class="sec-h">Voice stack</div>
       <div class="sec-b">
         <div id="voiceBox">Loading…</div>
-        <label class="chk"><input id="asr" type="checkbox" /> Arm local ASR (Whisper)</label>
+        <label>ASR engine</label>
+        <select id="asrEngine">
+          <option value="faster-whisper">faster-whisper base.en (default)</option>
+          <option value="moonshine-tiny">Moonshine Tiny ONNX</option>
+        </select>
+        <label class="chk"><input id="asr" type="checkbox" /> Arm local ASR</label>
         <label class="chk"><input id="tts" type="checkbox" /> Arm local TTS (Pocket)</label>
-        <p class="settings-note">PTT auto-arms ASR/TTS on first press. Text TX still available on Control.</p>
+        <p class="settings-note">PTT auto-arms ASR/TTS on first press (selected engine loads once and stays resident). Moonshine needs <code>uv sync --extra moonshine</code>. Text TX still available on Control.</p>
       </div>
     </div>
     <div class="sec">
@@ -1301,6 +1306,8 @@ function applyState(st){
   if (st.voice) {
     document.getElementById('asr').checked=!!st.voice.asr_enabled;
     document.getElementById('tts').checked=!!st.voice.tts_enabled;
+    const eng=document.getElementById('asrEngine');
+    if (eng && st.voice.asr_engine) eng.value=st.voice.asr_engine;
     document.getElementById('voiceBox').textContent =
       `MODE  ${st.voice.mode.toUpperCase()}\nASR   ${st.voice.asr_backend}\nTTS   ${st.voice.tts_backend}\nNLU   ${st.voice.nlu}\nNOTE  ${st.voice.web_note}`;
   }
@@ -1353,6 +1360,7 @@ async function applyCfg(){
     active_radio: state?.active_radio || 1,
     asr_enabled:document.getElementById('asr').checked,
     tts_enabled:document.getElementById('tts').checked,
+    asr_engine:document.getElementById('asrEngine').value,
   };
   applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
 }

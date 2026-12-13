@@ -21,7 +21,13 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--theater", default="caucasus")
     p_run.add_argument("--port", type=int, default=19090)
     p_run.add_argument("--replay", type=Path, default=None)
-    p_run.add_argument("--asr", action="store_true", help="Enable local faster-whisper ASR")
+    p_run.add_argument("--asr", action="store_true", help="Enable local ASR (default engine: faster-whisper)")
+    p_run.add_argument(
+        "--asr-engine",
+        default="faster-whisper",
+        choices=["faster-whisper", "moonshine-tiny"],
+        help="ASR backend (default faster-whisper; moonshine-tiny needs --extra moonshine)",
+    )
     p_run.add_argument("--tts", action="store_true", help="Prefer Pocket TTS if installed")
     p_run.add_argument("--callsign", default="Viper 11")
     p_run.add_argument("--aircraft", default="A-10C_2", help="Jet id for live kneeboard")
@@ -37,6 +43,11 @@ def main(argv: list[str] | None = None) -> int:
     p_cli.add_argument("--profile", default="DCS", help="DCS Saved Games profile name")
     p_cli.add_argument("--no-kneeboard", action="store_true")
     p_cli.add_argument("--asr", action="store_true")
+    p_cli.add_argument(
+        "--asr-engine",
+        default="faster-whisper",
+        choices=["faster-whisper", "moonshine-tiny"],
+    )
     p_cli.add_argument("--tts", action="store_true")
 
     p_inst = sub.add_parser("install-bridge", help="Install Lua bridge into DCS Saved Games")
@@ -94,6 +105,7 @@ def cmd_radio_cli(args: argparse.Namespace) -> int:
         theater=args.theater,
         enable_asr=args.asr,
         prefer_pocket_tts=args.tts,
+        asr_engine=getattr(args, "asr_engine", "faster-whisper"),
         callsign=args.callsign,
         aircraft_id=getattr(args, "aircraft", "A-10C_2"),
         dcs_profile=getattr(args, "profile", "DCS"),
@@ -163,6 +175,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         theater=args.theater,
         enable_asr=args.asr,
         prefer_pocket_tts=args.tts,
+        asr_engine=getattr(args, "asr_engine", "faster-whisper"),
         callsign=args.callsign,
         aircraft_id=getattr(args, "aircraft", "A-10C_2"),
         dcs_profile=profile,
