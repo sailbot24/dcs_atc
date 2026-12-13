@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
 from atc.engine import ATCEngine
 from awacs.engine import AWACSEngine
+from bridge.ingest import TelemetryFrame
 from data.loader import load_theater
 from dtc.aircraft import get_aircraft
 from dtc.export import A10
@@ -18,6 +20,32 @@ from speech.asr import LocalASR
 from speech.pipeline import SpeechPipeline
 from speech.tts import LocalTTS
 from world.state import WorldState
+
+log = logging.getLogger("dcs_atc.platform")
+
+
+def sortie_restarted(
+    prev_mission: str | None,
+    prev_model_time: float,
+    frame: TelemetryFrame,
+) -> bool:
+    """True when DCS loaded a different mission or retried the current one.
+
+    A long-running session keeps ATC phase and the flight strip until something
+    clears them. Retry rewinds ``LoGetModelTime`` and keeps the mission name;
+    loading another sortie changes the name. Either one must drop the previous
+    flight or the next Ground call is still the old phase ("say intentions")
+    or is blocked as the wrong airport.
+    """
+    name = str(frame.mission_name).strip() if frame.mission_name else ""
+    prev = (prev_mission or "").strip()
+    if name and prev and name != prev:
+        return True
+    try:
+        model_time = float(frame.model_time)
+    except (TypeError, ValueError):
+        return False
+    return prev_model_time > 15.0 and model_time + 5.0 < prev_model_time
 
 
 class Platform:
@@ -255,6 +283,27 @@ class Platform:
                 self.speech.warm()
             except Exception:
                 pass
+
+    def ingest_frame(self, frame: TelemetryFrame) -> bool:
+        """Apply telemetry. Clear the sortie when the mission restarts.
+
+        Returns True when procedural state was reset.
+        """
+        prev_mission = self.world.mission_name
+        prev_time = self.world.model_time
+        restarted = sortie_restarted(prev_mission, prev_time, frame)
+        self.world.apply_frame(frame)
+        if not restarted:
+            return False
+        log.info(
+            "mission restart prev=%s t=%.1f now=%s t=%.1f — clearing sortie",
+            prev_mission,
+            prev_time,
+            frame.mission_name,
+            frame.model_time,
+        )
+        self.reset_sortie(keep_picture=True)
+        return True
 
     def reset_sortie(self, *, keep_picture: bool = True) -> None:
         """Clear ATC/AWACS/JTAC/IFR procedural state for respawn or a fresh try."""
