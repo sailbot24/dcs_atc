@@ -118,6 +118,7 @@ class ATCEngine:
         taxi_routes: dict[str, list[str]] | None = None,
         taxi_network: dict[str, Any] | None = None,
         runway_headings: dict[str, float] | None = None,
+        runway_lengths_ft: dict[str, float] | None = None,
         wind: str = "130 at 6",
         qnh: str = "2992",
         tower_name: str | None = None,
@@ -142,6 +143,7 @@ class ATCEngine:
         self.qnh = qnh
         self.taxi_routes = dict(taxi_routes or {})
         self.runway_headings = dict(runway_headings or {})
+        self.runway_lengths_ft = dict(runway_lengths_ft or {})
         self.taxi_net: TaxiNetwork | None = None
         if taxi_network:
             try:
@@ -165,10 +167,47 @@ class ATCEngine:
         self.airport_lon = airport_lon
         self.hold_short_nm = float(hold_short_nm)
         self.discipline = discipline or RadioDiscipline.from_env()
+        self._bind_taxi_geo()
 
-    def at_hold_short(self, world: WorldState) -> bool | None:
+    def _bind_taxi_geo(self) -> None:
+        """Attach airport lat/lon + runway axis so hold-short uses hs_* node distance."""
+        if self.taxi_net is None or self.airport_lat is None or self.airport_lon is None:
+            return
+        # rwy_a→rwy_b must match the heading of the runway whose hold-short sits near rwy_a.
+        rw = self.active_runway
+        rwy_a = self.taxi_net.nodes.get("rwy_a")
+        if rwy_a and self.taxi_net.hold_shorts:
+            best_rw: str | None = None
+            best_d = float("inf")
+            for cand, node in self.taxi_net.hold_shorts.items():
+                xy = self.taxi_net.nodes.get(node)
+                if xy is None:
+                    continue
+                d = (xy[0] - rwy_a[0]) ** 2 + (xy[1] - rwy_a[1]) ** 2
+                if d < best_d:
+                    best_d = d
+                    best_rw = cand
+            if best_rw:
+                rw = best_rw
+        hdg = self.runway_headings.get(rw)
+        if hdg is None and self.runway_headings:
+            hdg = next(iter(self.runway_headings.values()))
+        length_ft = self.runway_lengths_ft.get(rw)
+        if length_ft is None and self.runway_lengths_ft:
+            length_ft = next(iter(self.runway_lengths_ft.values()))
+        if hdg is None or length_ft is None or float(length_ft) <= 0:
+            return
+        self.taxi_net.bind_geo(
+            airport_lat=float(self.airport_lat),
+            airport_lon=float(self.airport_lon),
+            runway_heading_deg=float(hdg),
+            runway_length_nm=float(length_ft) / 6076.12,
+        )
+
+    def at_hold_short(self, world: WorldState, *, runway: str | None = None) -> bool | None:
         """
-        Jet telemetry: near airport ref + on ground → hold-short.
+        Jet telemetry: on ground near hold-short → True.
+        Prefers distance to taxi-graph ``hs_*`` node when geo-bound; else airport center.
         Returns None if no usable ownship position (caller may fall back to words).
         """
         own = world.ownship if world else None
@@ -178,6 +217,11 @@ class ATCEngine:
             return False
         if abs(own.lat) < 0.01 and abs(own.lon) < 0.01:
             return None
+        rw = runway or self.active_runway
+        if self.taxi_net is not None and self.taxi_net.geo_bound:
+            dist = self.taxi_net.distance_nm_to_hold_short(own.lat, own.lon, runway=rw)
+            if dist is not None:
+                return dist <= self.hold_short_nm
         dist = _haversine_nm(own.lat, own.lon, float(self.airport_lat), float(self.airport_lon))
         return dist <= self.hold_short_nm
 
@@ -572,7 +616,7 @@ class ATCEngine:
             IntentName.REQUEST_TAKEOFF,
             IntentName.LINE_UP,
         }:
-            near = self.at_hold_short(world)
+            near = self.at_hold_short(world, runway=st.runway)
             if near is False and self.discipline.require_hold_short_position():
                 return RadioMessage(
                     facility=station.callsign,

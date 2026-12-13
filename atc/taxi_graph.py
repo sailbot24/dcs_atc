@@ -37,6 +37,13 @@ class TaxiNetwork:
     hold_shorts: dict[str, str]  # runway -> hold-short node id
     _adj: dict[str, list[_Edge]] = field(default_factory=dict)
     _canned: dict[str, list[str]] = field(default_factory=dict)
+    # Optional diagram→geo binding (airport lat/lon + runway axis).
+    _geo_lat: float | None = None
+    _geo_lon: float | None = None
+    _geo_heading_deg: float | None = None
+    _geo_nm_per_unit: float | None = None
+    _geo_origin_xy: tuple[float, float] | None = None
+    _geo_axis_u: tuple[float, float] | None = None
 
     @classmethod
     def from_airport_dict(cls, net: dict[str, Any]) -> TaxiNetwork:
@@ -92,6 +99,136 @@ class TaxiNetwork:
             if d < best_d:
                 best_d = d
                 best = name
+        return best
+
+    @property
+    def geo_bound(self) -> bool:
+        return (
+            self._geo_lat is not None
+            and self._geo_lon is not None
+            and self._geo_heading_deg is not None
+            and self._geo_nm_per_unit is not None
+            and self._geo_origin_xy is not None
+            and self._geo_axis_u is not None
+        )
+
+    def bind_geo(
+        self,
+        *,
+        airport_lat: float,
+        airport_lon: float,
+        runway_heading_deg: float,
+        runway_length_nm: float,
+    ) -> None:
+        """Map diagram xy onto airport geo using rwy_a→rwy_b as the runway axis."""
+        rwy_a = self.nodes.get("rwy_a")
+        rwy_b = self.nodes.get("rwy_b")
+        if rwy_a and rwy_b:
+            origin = ((rwy_a[0] + rwy_b[0]) / 2.0, (rwy_a[1] + rwy_b[1]) / 2.0)
+            span = _dist(rwy_a, rwy_b)
+            if span < 1e-9:
+                return
+            u = ((rwy_b[0] - rwy_a[0]) / span, (rwy_b[1] - rwy_a[1]) / span)
+        else:
+            xs = [xy[0] for xy in self.nodes.values()]
+            ys = [xy[1] for xy in self.nodes.values()]
+            if not xs:
+                return
+            origin = ((min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0)
+            span = max(max(xs) - min(xs), max(ys) - min(ys), 1e-6)
+            u = (1.0, 0.0)
+        length = float(runway_length_nm)
+        if length <= 0:
+            length = 1.0
+        self._geo_lat = float(airport_lat)
+        self._geo_lon = float(airport_lon)
+        self._geo_heading_deg = float(runway_heading_deg) % 360.0
+        self._geo_nm_per_unit = length / span
+        self._geo_origin_xy = origin
+        self._geo_axis_u = u
+
+    def node_latlon(self, node: str) -> tuple[float, float] | None:
+        """Approximate lat/lon for a diagram node (requires bind_geo)."""
+        if not self.geo_bound:
+            return None
+        xy = self.nodes.get(node)
+        if xy is None:
+            return None
+        assert self._geo_origin_xy is not None
+        assert self._geo_axis_u is not None
+        assert self._geo_nm_per_unit is not None
+        assert self._geo_heading_deg is not None
+        assert self._geo_lat is not None
+        assert self._geo_lon is not None
+        ox, oy = self._geo_origin_xy
+        ux, uy = self._geo_axis_u
+        rx, ry = xy[0] - ox, xy[1] - oy
+        along_nm = (rx * ux + ry * uy) * self._geo_nm_per_unit
+        cross_nm = (-rx * uy + ry * ux) * self._geo_nm_per_unit
+        return _offset_nm(
+            self._geo_lat,
+            self._geo_lon,
+            self._geo_heading_deg,
+            along_nm,
+            cross_nm,
+        )
+
+    def latlon_to_diagram(self, lat: float, lon: float) -> tuple[float, float] | None:
+        """Inverse of node_latlon: jet lat/lon → diagram xy (requires bind_geo)."""
+        if not self.geo_bound:
+            return None
+        assert self._geo_origin_xy is not None
+        assert self._geo_axis_u is not None
+        assert self._geo_nm_per_unit is not None
+        assert self._geo_heading_deg is not None
+        assert self._geo_lat is not None
+        assert self._geo_lon is not None
+        east_nm, north_nm = _local_en_nm(self._geo_lat, self._geo_lon, lat, lon)
+        θ = math.radians(self._geo_heading_deg)
+        # along = projection onto runway heading; cross = left-of-heading
+        along_nm = north_nm * math.cos(θ) + east_nm * math.sin(θ)
+        cross_nm = -north_nm * math.sin(θ) + east_nm * math.cos(θ)
+        scale = self._geo_nm_per_unit
+        if scale < 1e-12:
+            return None
+        ux, uy = self._geo_axis_u
+        ox, oy = self._geo_origin_xy
+        # along * u + cross * perp(u), perp = (-uy, ux)
+        x = ox + (along_nm / scale) * ux + (cross_nm / scale) * (-uy)
+        y = oy + (along_nm / scale) * uy + (cross_nm / scale) * ux
+        return (x, y)
+
+    def nearest_node_latlon(self, lat: float, lon: float) -> str | None:
+        xy = self.latlon_to_diagram(lat, lon)
+        if xy is None:
+            return None
+        return self.nearest_node(xy[0], xy[1])
+
+    def distance_nm_to_hold_short(
+        self,
+        lat: float,
+        lon: float,
+        *,
+        runway: str | None = None,
+    ) -> float | None:
+        """Haversine nm from jet to assigned (or nearest) hold-short node."""
+        if not self.geo_bound or not self.hold_shorts:
+            return None
+        targets: list[str] = []
+        if runway:
+            node = self.hold_short_for(runway)
+            if node:
+                targets = [node]
+        if not targets:
+            targets = list(dict.fromkeys(self.hold_shorts.values()))
+        best: float | None = None
+        for node in targets:
+            ll = self.node_latlon(node)
+            if ll is None:
+                continue
+            d = _haversine_nm(lat, lon, ll[0], ll[1])
+            if best is None or d < best:
+                best = d
         return best
 
     def hold_short_for(self, runway: str) -> str | None:
@@ -201,6 +338,40 @@ class TaxiNetwork:
 
 def _dist(a: tuple[float, float], b: tuple[float, float]) -> float:
     return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def _haversine_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r_nm = 3440.065
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlmb = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlmb / 2) ** 2
+    return 2 * r_nm * math.asin(min(1.0, math.sqrt(a)))
+
+
+def _local_en_nm(from_lat: float, from_lon: float, to_lat: float, to_lon: float) -> tuple[float, float]:
+    """East/north offset in nm on a local tangent plane."""
+    north_nm = (to_lat - from_lat) * 60.0
+    cos_lat = math.cos(math.radians(from_lat))
+    east_nm = (to_lon - from_lon) * 60.0 * max(0.2, cos_lat)
+    return east_nm, north_nm
+
+
+def _offset_nm(
+    lat: float,
+    lon: float,
+    heading_deg: float,
+    along_nm: float,
+    cross_nm: float,
+) -> tuple[float, float]:
+    """Offset from lat/lon: along runway heading, cross = left of heading."""
+    θ = math.radians(heading_deg)
+    east_nm = along_nm * math.sin(θ) + cross_nm * math.cos(θ)
+    north_nm = along_nm * math.cos(θ) - cross_nm * math.sin(θ)
+    cos_lat = math.cos(math.radians(lat))
+    dlat = north_nm / 60.0
+    dlon = east_nm / (60.0 * max(0.2, cos_lat))
+    return lat + dlat, lon + dlon
 
 
 def _attach_hold_short(
