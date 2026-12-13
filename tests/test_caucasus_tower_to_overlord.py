@@ -260,20 +260,15 @@ def test_major_field_tower_to_overlord_cas(icao: str):
     )
 
 
-def test_ugko_takeoff_hands_to_departure_when_present():
-    """UGKO is CLASS_D_FULL; without DEPARTURE, Tower used to fall back to Overlord."""
+def test_ugko_takeoff_hands_to_departure_not_overlord():
+    """UGKO is CLASS_D_FULL — Tower takeoff must Contact Departure, not Overlord."""
     p = Platform(kneeboard=False, callsign="Viper 11")
     eng = p.atc_by_icao["UGKO"]
+    assert eng.dep_name and eng.dep_freq
     _eng, _twr, pending, to = _takeoff(p, "UGKO", "Viper 11")
-    if eng.dep_name and eng.dep_freq:
-        assert pending.facility == "DEPARTURE"
-        assert eng.dep_name in to.message.text
-        assert "Overlord" not in to.message.text
-    else:
-        pytest.xfail(
-            "UGKO has no DEPARTURE station — Tower falls back to AWACS; "
-            "add Kutaisi Departure in frequencies.json or handoff to APPROACH for outbound."
-        )
+    assert pending.facility == "DEPARTURE"
+    assert eng.dep_name in to.message.text
+    assert "Overlord" not in to.message.text
 
 
 def test_civil_overlord_clears_stale_center_pending():
