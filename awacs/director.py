@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from jtac.observer import ObserverSite, pick_observer_site
 from mission.capability import PilotCapability, merge_capability
-from world.state import Track, WorldState
+from world.state import Track, WorldState, is_neutral_coalition
 
 log = logging.getLogger("dcs_atc.director")
 
@@ -192,7 +192,7 @@ class MissionDirector:
         for tr in world.tracks.values():
             if tr.kind != "air" or tr.human:
                 continue
-            if tr.coalition_id is None:
+            if tr.coalition_id is None or is_neutral_coalition(tr.coalition_id):
                 continue
             if int(tr.coalition_id) == int(self.friendly_coalition):
                 continue
