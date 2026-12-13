@@ -55,6 +55,57 @@ def _defaults_for(aircraft_id: str | None) -> dict[str, Any]:
     return {"role": "unknown", "weapons_tag": "unknown", "burn_kg_per_min": 35.0}
 
 
+def _as_int(value: Any) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _wstype_levels(station: dict[str, Any]) -> tuple[int, int, int, int] | None:
+    """wsType from an explicit block, or from LoGetPayloadInfo's weapon table stored as name."""
+    raw = station.get("wstype")
+    if not isinstance(raw, dict):
+        name = station.get("name")
+        if isinstance(name, dict):
+            raw = name
+        elif any(k in station for k in ("level1", "level2", "level3", "level4")):
+            raw = station
+        else:
+            return None
+    levels = (
+        _as_int(raw.get("level1")),
+        _as_int(raw.get("level2")),
+        _as_int(raw.get("level3")),
+        _as_int(raw.get("level4")),
+    )
+    if levels == (0, 0, 0, 0):
+        return None
+    return levels
+
+
+def _tag_from_wstype(levels: tuple[int, int, int, int]) -> str | None:
+    """Map DCS wsTypes.lua weapon levels to aa | ag | gun. None means not ordnance."""
+    level1, level2, level3, _level4 = levels
+    if level3 == 43:  # wsType_FuelTank
+        return None
+    if level1 != 4:  # wsType_Weapon
+        return None
+    if level2 == 4:  # wsType_Missile
+        if level3 in {7, 100}:  # AA, AA training
+            return "aa"
+        if level3 in {8, 101}:  # air-to-surface, AS training
+            return "ag"
+        return None
+    if level2 in {5, 7, 8}:  # bomb, rockets, torpedo
+        return "ag"
+    if level2 == 6 or (level2 == 15 and level3 == 46):  # shell or cannon pod
+        return "gun"
+    if level2 == 15:  # jammer, TGP, smoke, chute
+        return None
+    return None
+
+
 def classify_payload_stations(stations: list[dict[str, Any]] | None) -> tuple[str, list[str]]:
     """Return (weapons_tag, detail names) from Export payload stations."""
     if not stations:
@@ -62,6 +113,22 @@ def classify_payload_stations(stations: list[dict[str, Any]] | None) -> tuple[st
     details: list[str] = []
     ag = aa = gun = False
     for st in stations:
+        if not isinstance(st, dict):
+            continue
+        levels = _wstype_levels(st)
+        if levels is not None or isinstance(st.get("name"), dict):
+            kind = _tag_from_wstype(levels) if levels is not None else None
+            if kind is None:
+                continue
+            label = st.get("name") if isinstance(st.get("name"), str) and st.get("name") else kind
+            details.append(str(label))
+            if kind == "aa":
+                aa = True
+            elif kind == "ag":
+                ag = True
+            elif kind == "gun":
+                gun = True
+            continue
         name = str(st.get("name") or st.get("CLSID") or st.get("clsid") or "").lower()
         if not name or name in {"nil", "none", "<empty>", "empty"}:
             continue
