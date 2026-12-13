@@ -252,6 +252,77 @@ def test_awacs_director_cas_vs_cap():
     assert task2.kind == "cap"
 
 
+def test_set_aircraft_fighter_checkin_tasks_cap_not_cas():
+    """Switching off the default A-10 must update AWACS role before check-in."""
+    p = Platform(theater="caucasus", callsign="Viper 11", aircraft_id="A-10C_2", kneeboard=False)
+    assert p.awacs.aircraft_id == "A-10C_2"
+    p.set_aircraft("F-16C_50")
+    assert p.awacs.aircraft_id == "F-16C_50"
+    p.world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 1,
+                "ownship": {
+                    "name": "Viper_11",
+                    "lat": 41.61,
+                    "lon": 41.60,
+                    "alt": 6000,
+                    "heading_deg": 90,
+                    "type": "F-16C_50",
+                    "coalition_id": 2,
+                    "on_ground": False,
+                },
+                "fuel": {"fuel_kg": 3000},
+                "payload": {"stations": [{"name": "AIM-120C"}]},
+                "units": [
+                    {
+                        "id": "obs1",
+                        "name": "Scout_1",
+                        "lat": 41.648,
+                        "lon": 41.71,
+                        "alt": 40,
+                        "heading_deg": 0,
+                        "human": False,
+                        "ai": True,
+                        "born": True,
+                        "coalition_id": 2,
+                    },
+                    {
+                        "id": "tgt1",
+                        "name": "T72_1",
+                        "lat": 41.65,
+                        "lon": 41.72,
+                        "alt": 85,
+                        "heading_deg": 0,
+                        "human": False,
+                        "ai": True,
+                        "born": True,
+                        "coalition_id": 1,
+                    },
+                    {
+                        "id": "bandit",
+                        "name": "MiG_1",
+                        "lat": 41.80,
+                        "lon": 41.90,
+                        "alt": 7000,
+                        "heading_deg": 180,
+                        "human": False,
+                        "ai": True,
+                        "born": True,
+                        "coalition_id": 1,
+                        "type": "1",
+                    },
+                ],
+            }
+        )
+    )
+    msg = p.speech.handle_text("Overlord, Viper 11, checking in", freq_mhz=251.0)
+    assert p.awacs.director.active_task is not None
+    assert p.awacs.director.active_task.kind == "cap"
+    assert "cas" not in msg.message.text.lower()
+
+
 def test_bare_checkin_tasks():
     p = Platform(theater="caucasus", callsign="Colt 11", aircraft_id="A-10C_2", kneeboard=False)
     p.world.apply_frame(

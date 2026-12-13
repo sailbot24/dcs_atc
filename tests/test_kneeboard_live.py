@@ -53,6 +53,34 @@ def _cas_world(p: Platform) -> None:
     )
 
 
+def test_same_aircraft_configure_keeps_nine_line(tmp_path: Path):
+    """COM/freq configure calls set_aircraft; that must not blank the live card."""
+    pub = KneeboardPublisher(
+        aircraft_id="A-10C_2",
+        aircraft_name="A-10C",
+        profile="DCS-ATC-TEST",
+        also_local=tmp_path / "kb",
+        enabled=True,
+    )
+    p = Platform(callsign="Colt 11", aircraft_id="A-10C_2", kneeboard=False)
+    p.kneeboard = pub
+    pub.publish_nine_line(
+        {"line1": "IP Steel", "line5": "armor"},
+        callsign="Colt 11",
+        tasking="Facet",
+        terminal="Pointer",
+    )
+    card = tmp_path / "kb" / LIVE_FILENAME
+    before = card.read_bytes()
+    assert pub.brief_number == 1
+
+    p.set_aircraft("A-10C_2", profile="DCS-ATC-TEST")
+
+    assert card.read_bytes() == before
+    assert pub.brief_number == 1
+    assert p.awacs.aircraft_id == "A-10C_2"
+
+
 def test_new_nine_line_overwrites_pilot_kneeboard(tmp_path: Path):
     pub = KneeboardPublisher(
         aircraft_id="A-10C_2",
