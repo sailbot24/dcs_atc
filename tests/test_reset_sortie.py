@@ -92,6 +92,67 @@ def test_reset_clears_strip_so_home_ground_accepts_taxi():
     assert "hold short" in text
 
 
+def _ramp_frame(*, seq: int, model_time: float, mission_name: str) -> TelemetryFrame:
+    return TelemetryFrame.from_dict(
+        {
+            "seq": seq,
+            "model_time": model_time,
+            "mission_name": mission_name,
+            "ownship": {
+                "name": "Colt_11",
+                "lat": 41.61,
+                "lon": 41.60,
+                "alt": 15,
+                "heading_deg": 130,
+                "on_ground": True,
+                "coalition_id": 2,
+                "type": "A-10C_2",
+            },
+        }
+    )
+
+
+def test_new_mission_clears_airborne_phase_so_ground_taxis():
+    """Loading another sortie must not keep the previous takeoff phase."""
+    p = Platform(theater="caucasus", callsign="Colt 11", aircraft_id="A-10C_2", kneeboard=False)
+    tower = next(s for s in p.router.stations if s.facility.upper() == "TOWER" and s.airport_icao == "UGSB")
+    p.speech.handle_text("Colt 11 ready for takeoff", freq_mhz=tower.frequency_mhz)
+    assert next(iter(p.atc.states.values())).phase in {"airborne", "airborne_handoff"}
+
+    assert p.ingest_frame(_ramp_frame(seq=1, model_time=400, mission_name="Morning Range")) is False
+    assert p.atc.states, "clock advancing inside one mission must keep the sortie"
+
+    assert p.ingest_frame(_ramp_frame(seq=2, model_time=12, mission_name="Evening Range")) is True
+    assert p.atc.states == {}
+    assert p.world.ownship is not None
+
+    gnd = p.speech.handle_text("Batumi Ground, Colt 11, request taxi", freq_mhz=130.0)
+    text = gnd.message.text.lower()
+    assert "say intentions" not in text
+    assert "unable" not in text
+    assert "hold short" in text
+
+
+def test_mission_retry_rewinds_clock_and_releases_strip():
+    """Retry keeps the mission name but rewinds LoGetModelTime. Strip must drop."""
+    p = Platform(theater="caucasus", callsign="Viper 11", kneeboard=False)
+    p.speech.handle_text("Batumi Clearance, Viper 11, request IFR to Kutaisi", freq_mhz=129.75)
+    p.speech.handle_text("Kutaisi Approach, Viper 11, field in sight", freq_mhz=133.0)
+    assert p.world.flight_strip is not None
+
+    assert p.ingest_frame(_ramp_frame(seq=1, model_time=500, mission_name="Caucasus IFR")) is False
+    assert p.world.flight_strip is not None
+
+    assert p.ingest_frame(_ramp_frame(seq=2, model_time=3, mission_name="Caucasus IFR")) is True
+    assert p.world.flight_strip is None
+    assert p.world.pending_handoff is None
+
+    gnd = p.speech.handle_text("Batumi Ground, Viper 11, request taxi", freq_mhz=130.0)
+    text = gnd.message.text.lower()
+    assert "unable" not in text
+    assert "hold short" in text
+
+
 def test_api_reset():
     client = TestClient(app)
     SESSION._log("pilot", "temp history")

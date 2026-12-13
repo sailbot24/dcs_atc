@@ -171,7 +171,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     platform.set_tuned_freq(130.0)
 
     def on_frame(frame):
-        platform.world.apply_frame(frame)
+        platform.ingest_frame(frame)
         o = platform.world.ownship
         if o and args.replay is None:
             # throttle print

@@ -839,7 +839,8 @@ class ControlSession:
             if self.ingest:
                 self.ingest.stop()
             def _on_frame(frame):
-                p.world.apply_frame(frame)
+                # No session lock: stop_telemetry joins this thread while holding it.
+                p.ingest_frame(frame)
                 if frame.seq % 25 == 0:
                     o = p.world.ownship
                     log.debug(
@@ -872,7 +873,7 @@ class ControlSession:
         with self.lock:
             p = self._ensure_platform()
             safe = self._safe_replay_path(path)
-            ingest = TelemetryIngest(on_frame=p.world.apply_frame)
+            ingest = TelemetryIngest(on_frame=p.ingest_frame)
             frames = list(ingest.replay_file(safe, realtime=False))
             self.telemetry_mode = "idle"
             self._log("telemetry", f"Replayed {len(frames)} frames from {safe}")
