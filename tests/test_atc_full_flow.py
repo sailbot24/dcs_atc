@@ -40,6 +40,35 @@ def test_civilian_gate_to_gate_batumi():
     assert "parking" in park.message.text.lower()
 
 
+def test_tower_inbound_and_visual_are_landing_not_takeoff():
+    """First call to tower defaults to phase apron; arrival words must not clear takeoff."""
+    p = Platform(kneeboard=False, callsign="Viper 11")
+
+    inbound = p.speech.handle_text("Batumi Tower, Viper 11, inbound", freq_mhz=131.0)
+    assert inbound.intent.name == IntentName.REQUEST_LANDING
+    assert "cleared to land" in inbound.message.text.lower()
+    assert "takeoff" not in inbound.message.text.lower()
+    assert "departure" not in inbound.message.text.lower()
+
+    p2 = Platform(kneeboard=False, callsign="Viper 11")
+    visual = p2.speech.handle_text(
+        "Batumi Tower, Viper 11, request visual approach", freq_mhz=131.0
+    )
+    assert "cleared to land" in visual.message.text.lower()
+    assert "takeoff" not in visual.message.text.lower()
+
+    p3 = Platform(kneeboard=False, callsign="Viper 11")
+    ground = p3.speech.handle_text("Batumi Ground, Viper 11, inbound", freq_mhz=130.0)
+    assert "taxi via" not in ground.message.text.lower()
+    assert "hold short" not in ground.message.text.lower()
+
+    p4 = Platform(kneeboard=False, callsign="Colt 11")
+    mil = p4.speech.handle_text("Senaki Tower, Colt 11, inbound", freq_mhz=139.0)
+    assert "cleared to land" in mil.message.text.lower()
+    assert "takeoff" not in mil.message.text.lower()
+    assert "overlord" not in mil.message.text.lower()
+
+
 def test_military_senaki_line_up_then_takeoff():
     p = Platform(kneeboard=False, callsign="Colt 11")
     eng = p.atc_by_icao["UGKS"]
