@@ -94,14 +94,28 @@ def set_control_lane(world: object | None, lane: ControlLane) -> None:
     setattr(world, "control_lane", lane)
 
 
+_CIVIL_PENDING = frozenset({"CLEARANCE", "GROUND", "TOWER", "DEPARTURE", "CENTER", "APPROACH"})
+_TACTICAL_PENDING = frozenset({"AWACS", "JTAC", "JTAC_TASKING", "JTAC_TERMINAL"})
+
+
 def note_facility_contact(world: object | None, facility: str) -> ControlLane | None:
-    """Soft lane flip on successful cross-ladder contact; never blocks."""
+    """Soft lane flip on successful cross-ladder contact; never blocks.
+
+    Crossing ladders drops a stale pending from the *other* lane so strip
+    expected_* and skip-the-line gates match who actually owns the leg.
+    """
     fac = facility.upper()
-    if fac in {"AWACS", "JTAC", "JTAC_TASKING", "JTAC_TERMINAL"}:
+    if fac in _TACTICAL_PENDING:
         set_control_lane(world, "tactical")
+        pending = get_pending(world)
+        if pending and pending.facility.upper() in _CIVIL_PENDING:
+            clear_pending(world)
         return "tactical"
     if fac in {"CLEARANCE", "DEPARTURE", "CENTER", "APPROACH"}:
         set_control_lane(world, "civil")
+        pending = get_pending(world)
+        if pending and pending.facility.upper() in _TACTICAL_PENDING:
+            clear_pending(world)
         return "civil"
     return get_control_lane(world)
 
