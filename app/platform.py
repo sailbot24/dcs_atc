@@ -368,22 +368,9 @@ class Platform:
         station = self.router.station_for_freq(freq_mhz)
         if station and station.airport_icao:
             self.publish_taxi_for_icao(station.airport_icao)
+        # Never invent a lat/lon (old path planted Batumi). Position comes from Export only.
         if self.world.ownship:
             self.world.ownship.freq_mhz = freq_mhz
-        else:
-            from world.state import Ownship
-
-            self.world.ownship = Ownship(
-                unit_key="cli#1",
-                callsign=self.router.pilot_callsign,
-                lat=41.6103,
-                lon=41.5997,
-                alt_ft=32,
-                heading_deg=130,
-                on_ground=True,
-                coalition_id=2,
-                freq_mhz=freq_mhz,
-            )
 
     def airport_catalog(self) -> list[dict[str, Any]]:
         return [

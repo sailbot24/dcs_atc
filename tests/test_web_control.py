@@ -65,6 +65,7 @@ def test_web_dashboard_and_radio():
     assert "app-shell" in r.text
     assert "stays on every tab" in r.text
     assert "selectMapAirport" in r.text
+    assert "maybeAutoSelectNearestAirport" in r.text
     assert "airportsWithFrequencies" in r.text
     assert "bindAirportMarker" in r.text
     assert "natoSvg" in r.text
@@ -75,6 +76,7 @@ def test_web_dashboard_and_radio():
     assert "mission" in map_body
     assert "mission_airdromes" in map_body
     assert "tracks" in map_body
+    assert "nearest_airport" in map_body
     assert map_body.get("show_package_default") is False
 
     cfg = client.post(

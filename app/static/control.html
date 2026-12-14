@@ -974,6 +974,7 @@ let aircraft=[], packages=[], stations=[], selectedJet=null, state=null;
 let mapData=null, followOwnship=false, leafletMap=null, overlayGroup=null, mapReady=false;
 let mapStream=null, basemapLayer=null, didAutoFitLive=false;
 let selectedMapAirport=null; // { icao, name }
+let airportSelectManual=false; // true after a click / chart pick; auto nearest must not override
 const QUICK = {
   'GROUND': ['Batumi Ground, Colt 11, request taxi'],
   'TOWER': ['Batumi Tower, Colt 11, ready for departure'],
@@ -1003,7 +1004,12 @@ function setTab(name){
     stopMapStream();
   }
   if(name==='charts'){
-    loadChartsIndex().then(()=>selectChart(document.getElementById('chartAirport').value || 'UGSB'));
+    const prefer = document.getElementById('chartAirport').value
+      || mapData?.nearest_airport?.icao
+      || selectedMapAirport?.icao
+      || 'UGSB';
+    // Keep auto-nearest free unless the pilot already picked a field.
+    loadChartsIndex().then(()=>selectChart(prefer, { auto: !airportSelectManual }));
   }
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setTab(t.dataset.tab));
@@ -1033,7 +1039,7 @@ async function loadChartsIndex(){
   ).join('');
   sel.onchange = ()=> selectChart(sel.value);
 }
-async function selectChart(icao){
+async function selectChart(icao, opts={}){
   if (!icao) return;
   const sel = document.getElementById('chartAirport');
   if (sel && sel.value !== icao) sel.value = icao;
@@ -1048,7 +1054,7 @@ async function selectChart(icao){
     (data.kneeboard_paths||[]).slice(0,2).join('\n') || 'Kneeboard publish off / unavailable';
   // Drive the global freq rail so freqs stay visible on every tab.
   const name = data.name || (chartsIndex.find(c => c.icao === icao)?.name) || icao;
-  selectMapAirport(icao, name);
+  selectMapAirport(icao, name, { auto: !!opts.auto });
 }
 
 function renderJets(){
@@ -1142,6 +1148,7 @@ function resolveAirportFromPoint(lat, lon, fallbackName){
 }
 function selectMapAirport(icao, name, opts={}){
   selectedMapAirport = { icao: icao || null, name: name || icao || 'Airport' };
+  if (!opts.auto) airportSelectManual = true;
   renderMapFrequencies();
   const panel = document.querySelector('.map-freq-panel');
   if (panel) panel.classList.add('map-freq-focus');
@@ -1152,10 +1159,17 @@ function selectMapAirport(icao, name, opts={}){
 }
 function clearMapAirport(){
   selectedMapAirport = null;
+  airportSelectManual = false;
   const panel = document.querySelector('.map-freq-panel');
   if (panel) panel.classList.remove('map-freq-focus');
   renderMapFrequencies();
   if (mapReady) drawMapOverlays();
+}
+function maybeAutoSelectNearestAirport(mp){
+  const na = mp?.nearest_airport;
+  if (!na || !na.icao || airportSelectManual) return;
+  if (selectedMapAirport && selectedMapAirport.icao === na.icao) return;
+  selectMapAirport(na.icao, na.name || na.icao, { auto: true, redraw: mapReady });
 }
 function renderMapFrequencies(){
   const box = document.getElementById('mapFreqList');
@@ -1566,6 +1580,7 @@ function fitLive(){
 }
 function applyMapPayload(mp){
   mapData = mp;
+  maybeAutoSelectNearestAirport(mp);
   updateLivePill();
   if (mapReady) drawMapOverlays();
   const hasPic = mp?.mission?.has_picture || mp?.ownship || (mp?.tracks||[]).length;

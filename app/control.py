@@ -18,8 +18,13 @@ from dtc.package import build_cas_waypoints
 from jtac.observer import pick_observer_site
 from radio.discipline import RadioDiscipline
 from radio.router import Station
+from world.state import nearest_airport
 
 log = get_logger("session")
+
+# While Listen is armed, hide ownship after this many seconds without a frame so
+# the map does not keep drawing the last Export fix (often a previous field).
+_OWNSHIP_STALE_HIDE_S = 30.0
 
 
 @dataclass
@@ -185,6 +190,13 @@ class ControlSession:
             freq = self.active_freq_mhz()
             station = p.router.station_for_freq(freq)
             own = p.world.ownship
+            age_s = (time.time() - p.world.updated_at) if p.world.updated_at else None
+            own_stale_hidden = bool(
+                own is not None
+                and self.telemetry_mode == "listening"
+                and (age_s is None or age_s >= _OWNSHIP_STALE_HIDE_S)
+            )
+            own_for_ui = None if own_stale_hidden else own
             kb_paths = [str(x) for x in (p.kneeboard.last_paths or [])]
             dtc_path = self.dtc_dir or str(default_dtc_dir(self.profile))
             return {
@@ -225,17 +237,17 @@ class ControlSession:
                 },
                 "atis": self._atis_tune_info(freq, p),
                 "ownship": None
-                if own is None
+                if own_for_ui is None
                 else {
-                    "callsign": own.callsign,
-                    "lat": own.lat,
-                    "lon": own.lon,
-                    "alt_ft": own.alt_ft,
-                    "heading_deg": own.heading_deg,
-                    "on_ground": own.on_ground,
-                    "type_name": own.type_name,
-                    "radio1_mhz": own.radio1_mhz,
-                    "radio2_mhz": own.radio2_mhz,
+                    "callsign": own_for_ui.callsign,
+                    "lat": own_for_ui.lat,
+                    "lon": own_for_ui.lon,
+                    "alt_ft": own_for_ui.alt_ft,
+                    "heading_deg": own_for_ui.heading_deg,
+                    "on_ground": own_for_ui.on_ground,
+                    "type_name": own_for_ui.type_name,
+                    "radio1_mhz": own_for_ui.radio1_mhz,
+                    "radio2_mhz": own_for_ui.radio2_mhz,
                 },
                 "tracks": len(p.world.tracks),
                 "voice": {
@@ -260,6 +272,38 @@ class ControlSession:
             jtac = agencies.get("jtac", {})
             packages = load_packages(self.theater)
             own = p.world.ownship
+            age_s = (time.time() - p.world.updated_at) if p.world.updated_at else None
+            fresh = bool(
+                p.world.updated_at
+                and age_s is not None
+                and age_s < 2.5
+                and self.telemetry_mode == "listening"
+            )
+            # Listening without a recent Export fix: hide the last lat/lon so the UI
+            # cannot keep drawing a previous field (or a pre-telemetry placeholder).
+            own_stale_hidden = bool(
+                own is not None
+                and self.telemetry_mode == "listening"
+                and (age_s is None or age_s >= _OWNSHIP_STALE_HIDE_S)
+            )
+            own_for_map = None if own_stale_hidden else own
+            airport_rows = [
+                {
+                    "icao": a["icao"],
+                    "name": a["name"],
+                    "kind": a.get("kind", "civilian"),
+                    "airspace": a.get("airspace")
+                    or ("military" if a.get("kind") == "military" else "class_d"),
+                    "lat": a["lat"],
+                    "lon": a["lon"],
+                    "elev_ft": a.get("elev_ft", 0),
+                    "active_runway": a.get("active_runway"),
+                }
+                for a in theater["airports"]["airports"]
+            ]
+            near = None
+            if own_for_map is not None:
+                near = nearest_airport(own_for_map.lat, own_for_map.lon, airport_rows)
             tracks = []
             for t in p.world.tracks.values():
                 # Skip duplicate of ownship when ids match or same human near ownship
@@ -288,20 +332,7 @@ class ControlSession:
             return {
                 "theater": self.theater,
                 "map": theater.get("map") or {},
-                "airports": [
-                    {
-                        "icao": a["icao"],
-                        "name": a["name"],
-                        "kind": a.get("kind", "civilian"),
-                        "airspace": a.get("airspace")
-                        or ("military" if a.get("kind") == "military" else "class_d"),
-                        "lat": a["lat"],
-                        "lon": a["lon"],
-                        "elev_ft": a.get("elev_ft", 0),
-                        "active_runway": a.get("active_runway"),
-                    }
-                    for a in theater["airports"]["airports"]
-                ],
+                "airports": airport_rows,
                 "stations": [
                     {
                         "callsign": s.callsign,
@@ -342,15 +373,16 @@ class ControlSession:
                     for pkg in packages
                 ],
                 "ownship": None
-                if own is None
+                if own_for_map is None
                 else {
-                    "callsign": own.callsign,
-                    "lat": own.lat,
-                    "lon": own.lon,
-                    "alt_ft": own.alt_ft,
-                    "heading_deg": own.heading_deg,
-                    "on_ground": own.on_ground,
+                    "callsign": own_for_map.callsign,
+                    "lat": own_for_map.lat,
+                    "lon": own_for_map.lon,
+                    "alt_ft": own_for_map.alt_ft,
+                    "heading_deg": own_for_map.heading_deg,
+                    "on_ground": own_for_map.on_ground,
                 },
+                "nearest_airport": near,
                 "tracks": tracks,
                 "waypoints": list(self.last_waypoints),
                 "package_meta": dict(self.last_package_meta),
@@ -373,14 +405,10 @@ class ControlSession:
                     "name": p.world.mission_name or p.mission_name,
                     "source": (
                         "live"
-                        if (
-                            p.world.updated_at
-                            and (time.time() - p.world.updated_at) < 2.5
-                            and self.telemetry_mode == "listening"
-                        )
+                        if fresh
                         else ("replay" if p.world.updated_at else "none")
                     ),
-                    "has_picture": bool(tracks or p.world.airdromes or own),
+                    "has_picture": bool(tracks or p.world.airdromes or own_for_map),
                 },
                 "jtac_observers": [s.as_dict() for s in p.jtac.scan_sites(p.world)],
                 "jtac_observer_radius_nm": p.jtac.observer_radius_nm,
@@ -391,12 +419,9 @@ class ControlSession:
                     "telemetry_mode": self.telemetry_mode,
                     "model_time": p.world.model_time,
                     "updated_at": p.world.updated_at,
-                    "age_s": (time.time() - p.world.updated_at) if p.world.updated_at else None,
-                    "fresh": bool(
-                        p.world.updated_at
-                        and (time.time() - p.world.updated_at) < 2.5
-                        and self.telemetry_mode == "listening"
-                    ),
+                    "age_s": age_s,
+                    "fresh": fresh,
+                    "ownship_stale_hidden": own_stale_hidden,
                     "track_count": len(tracks),
                     "airdrome_count": len(p.world.airdromes or []),
                     "mission_name": p.world.mission_name or p.mission_name,
