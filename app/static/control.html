@@ -1009,13 +1009,20 @@ function setTab(name){
     stopMapStream();
   }
   if(name==='charts'){
-    const prefer = document.getElementById('chartAirport').value
-      || mapData?.nearest_airport?.icao
-      || selectedMapAirport?.icao
-      || 'UGSB';
-    // Keep auto-nearest free unless the pilot already picked a field.
-    loadChartsIndex().then(()=>selectChart(prefer, { auto: !airportSelectManual }));
+    // The <select> is filled in airports.json order, so its value is UGSB as soon
+    // as the index loads — that is not a pilot pick. Trust a manual map/chart
+    // choice; otherwise follow the live nearest field. Never fall back to Batumi.
+    const prefer = chartIcaoForTab();
+    loadChartsIndex().then(()=>{
+      if (prefer) selectChart(prefer, { auto: !airportSelectManual });
+    });
   }
+}
+
+function chartIcaoForTab(){
+  if (airportSelectManual && selectedMapAirport?.icao) return selectedMapAirport.icao;
+  if (airportSelectManual) return '';
+  return mapData?.nearest_airport?.icao || selectedMapAirport?.icao || '';
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setTab(t.dataset.tab));
 
@@ -1039,9 +1046,11 @@ async function loadChartsIndex(){
   chartsIndex = data.charts || [];
   const sel = document.getElementById('chartAirport');
   if (!sel) return;
-  sel.innerHTML = chartsIndex.map(c=>
+  const keep = sel.value;
+  sel.innerHTML = `<option value="">Pick a field</option>` + chartsIndex.map(c=>
     `<option value="${c.icao}">${c.icao} · ${c.name} · ${c.sign_source||'derived'}</option>`
   ).join('');
+  if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
   sel.onchange = ()=> selectChart(sel.value);
 }
 async function selectChart(icao, opts={}){
