@@ -58,9 +58,10 @@ local function unit_record(id, u)
         alt = ll.Alt or ll.alt,
         heading_deg = deg(u.Heading),
         -- Flags may be boolean true or integer 1 depending on Export build.
+        -- Missing flags stay false (nil must not count as Born).
         human = flags.Human == true or flags.Human == 1,
         ai = flags.AI_ON == true or flags.AI_ON == 1,
-        born = flags.Born ~= false and flags.Born ~= 0,
+        born = flags.Born == true or flags.Born == 1,
         static = flags.Static == true or flags.Static == 1,
     }
 end
