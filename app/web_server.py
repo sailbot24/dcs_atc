@@ -241,12 +241,18 @@ def run_web(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True
     print(f"DCS-ATC Control: {url}")
     print(f"Log file: {path}")
     # Jet COM freqs / fuel / weapons need UDP ingest; start listening with the UI.
+    # This is NOT a POST /api/telemetry/start — uvicorn access logs will not show it.
     try:
-        SESSION.start_telemetry(port=19090)
-        print("Telemetry: listening UDP :19090")
+        snap = SESSION.start_telemetry(port=19090)
+        mode = snap.get("telemetry_mode")
+        log.info("telemetry auto-start mode=%s port=19090", mode)
+        print(f"Telemetry: auto-started UDP :19090 (mode={mode})")
+        print("Note: Listen is armed in-process — you will not see POST /api/telemetry/start in HTTP logs.")
     except OSError as exc:
         log.warning("telemetry auto-start failed: %s", exc)
-        print(f"Telemetry auto-start failed: {exc}")
+        print(f"Telemetry auto-start FAILED: {exc}")
+        print("UI will show NO TELEMETRY · Listen not started — click Listen :19090 under Settings.")
+        SESSION._log("telemetry", f"Auto-start failed: {exc}")  # noqa: SLF001
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     uvicorn.run(app, host=host, port=port, log_level="info")
