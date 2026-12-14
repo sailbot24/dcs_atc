@@ -722,6 +722,13 @@
           <div id="moduleName">Waiting for jet…</div>
           <div class="muted" id="moduleMeta" style="margin-top:0.25rem">Telemetry feeds aircraft type</div>
         </div>
+        <div class="module-card" id="posCard" style="margin-top:0.55rem">
+          <div class="muted">Position source</div>
+          <div id="posSourceLabel">NO FIX</div>
+          <div class="muted" id="posSourceMeta" style="margin-top:0.25rem;line-height:1.45">
+            Waiting for Export / Listen
+          </div>
+        </div>
         <label>Callsign</label><input id="callsign" value="Colt 11" />
         <button class="pri" id="applyCfg">Commit callsign</button>
         <button type="button" class="danger" id="resetSortie" style="margin-top:0.55rem;width:100%">
@@ -1006,10 +1013,13 @@ function setTab(name){
   if(name==='charts'){
     const prefer = document.getElementById('chartAirport').value
       || mapData?.nearest_airport?.icao
+      || mapData?.position?.nearest_icao
       || selectedMapAirport?.icao
-      || 'UGSB';
-    // Keep auto-nearest free unless the pilot already picked a field.
-    loadChartsIndex().then(()=>selectChart(prefer, { auto: !airportSelectManual }));
+      || '';
+    // No hard Batumi default — empty until Export or a manual pick.
+    loadChartsIndex().then(()=>{
+      if (prefer) selectChart(prefer, { auto: !airportSelectManual });
+    });
   }
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setTab(t.dataset.tab));
@@ -1167,9 +1177,36 @@ function clearMapAirport(){
 }
 function maybeAutoSelectNearestAirport(mp){
   const na = mp?.nearest_airport;
-  if (!na || !na.icao || airportSelectManual) return;
+  if (airportSelectManual) return;
+  if (!na || !na.icao) {
+    if (selectedMapAirport) {
+      selectedMapAirport = null;
+      renderMapFrequencies();
+      if (mapReady) drawMapOverlays();
+    }
+    return;
+  }
   if (selectedMapAirport && selectedMapAirport.icao === na.icao) return;
   selectMapAirport(na.icao, na.name || na.icao, { auto: true, redraw: mapReady });
+}
+function updatePositionDebug(pos){
+  const label = document.getElementById('posSourceLabel');
+  const meta = document.getElementById('posSourceMeta');
+  if (!label || !meta) return;
+  const p = pos || {};
+  label.textContent = p.label || String(p.source || 'NO FIX').toUpperCase();
+  const bits = [];
+  if (p.nearest_icao) {
+    bits.push(`${p.nearest_icao}${p.nearest_name ? ' · ' + p.nearest_name : ''}`);
+    if (p.nearest_range_nm != null) bits.push(`${Number(p.nearest_range_nm).toFixed(2)} nm`);
+  }
+  if (p.lat != null && p.lon != null) {
+    bits.push(`${Number(p.lat).toFixed(4)}, ${Number(p.lon).toFixed(4)}`);
+  }
+  if (p.ownship_age_s != null) bits.push(`pos age ${Math.round(p.ownship_age_s)}s`);
+  if (p.frame_age_s != null) bits.push(`frame ${Math.round(p.frame_age_s)}s`);
+  if (p.bridge_version) bits.push(`bridge ${p.bridge_version}`);
+  meta.textContent = bits.length ? bits.join(' · ') : 'No lat/lon from Export yet';
 }
 function renderMapFrequencies(){
   const box = document.getElementById('mapFreqList');
@@ -1318,6 +1355,7 @@ function applyState(st){
     document.getElementById('voiceBox').textContent =
       `MODE  ${st.voice.mode.toUpperCase()}\nASR   ${st.voice.asr_backend}\nTTS   ${st.voice.tts_backend}\nNLU   ${st.voice.nlu}\nNOTE  ${st.voice.web_note}`;
   }
+  if (st.position) updatePositionDebug(st.position);
   updateComUi(st);
   const opts=[...document.getElementById('freq').options];
   let best=opts[0];
@@ -1547,20 +1585,28 @@ function updateLivePill(){
   const live = mapData?.live || {};
   const hasOwn = !!(mapData?.ownship && (Math.abs(mapData.ownship.lat)>0.01 || Math.abs(mapData.ownship.lon)>0.01));
   pill.classList.remove('live','stale','idle');
+  const posSrc = live.position_source || mapData?.position?.source || 'none';
+  const near = mapData?.nearest_airport?.icao || mapData?.position?.nearest_icao;
   if (live.fresh) {
     pill.classList.add('live');
     pill.textContent = `LIVE · T+${Math.round(live.model_time||0)}s · ${live.track_count||0} TRK` +
-      (hasOwn ? ` · ${mapData.ownship.callsign}` : ' · NO OWNSHIP');
+      (hasOwn ? ` · ${mapData.ownship.callsign}` : ' · NO OWNSHIP') +
+      (near ? ` · ${near}` : '') +
+      ` · ${String(posSrc).toUpperCase()}`;
   } else if (live.telemetry_mode === 'listening' || (live.age_s != null && live.age_s < 30)) {
     pill.classList.add('stale');
-    const age = live.age_s != null ? `${Math.round(live.age_s)}s` : '—';
-    pill.textContent = `STALE · ${age}` + (hasOwn ? ` · ${mapData.ownship.callsign}` : ' · NO OWNSHIP');
+    const age = live.ownship_age_s != null ? `${Math.round(live.ownship_age_s)}s pos` :
+      (live.age_s != null ? `${Math.round(live.age_s)}s` : '—');
+    pill.textContent = `STALE · ${age}` + (hasOwn ? ` · ${mapData.ownship.callsign}` : ' · NO OWNSHIP') +
+      (near ? ` · ${near}` : '') +
+      ` · ${String(posSrc).toUpperCase()}`;
   } else if (live.telemetry_mode === 'listening') {
     pill.classList.add('stale');
-    pill.textContent = 'LISTEN · waiting for DCS';
+    pill.textContent = 'LISTEN · waiting for DCS · ' + String(posSrc).toUpperCase();
   } else {
     pill.classList.add('idle');
-    pill.textContent = `IDLE · ${live.telemetry_mode||'idle'}` + (hasOwn ? ` · ${mapData.ownship.callsign}` : '');
+    pill.textContent = `IDLE · ${live.telemetry_mode||'idle'}` + (hasOwn ? ` · ${mapData.ownship.callsign}` : '') +
+      (near ? ` · ${near}` : '');
   }
 }
 function liveBounds(){
@@ -1581,6 +1627,7 @@ function fitLive(){
 function applyMapPayload(mp){
   mapData = mp;
   maybeAutoSelectNearestAirport(mp);
+  updatePositionDebug(mp?.position);
   updateLivePill();
   if (mapReady) drawMapOverlays();
   const hasPic = mp?.mission?.has_picture || mp?.ownship || (mp?.tracks||[]).length;
