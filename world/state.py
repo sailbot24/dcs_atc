@@ -18,6 +18,44 @@ def _haversine_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * r_nm * math.asin(min(1.0, math.sqrt(a)))
 
 
+def nearest_airport(
+    lat: float,
+    lon: float,
+    airports: list[dict[str, Any]],
+    *,
+    max_nm: float = 12.0,
+) -> dict[str, Any] | None:
+    """Pick the closest theater airport within ``max_nm`` of a lat/lon fix.
+
+    Used by the map payload so the UI never invents a sticky home field
+    (e.g. Batumi) when Export places the jet elsewhere.
+    """
+    if abs(lat) < 0.01 and abs(lon) < 0.01:
+        return None
+    best: dict[str, Any] | None = None
+    best_nm = float(max_nm)
+    for raw in airports or []:
+        try:
+            a_lat = float(raw["lat"])
+            a_lon = float(raw["lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        icao = str(raw.get("icao") or "").upper()
+        if not icao:
+            continue
+        nm = _haversine_nm(lat, lon, a_lat, a_lon)
+        if nm < best_nm:
+            best_nm = nm
+            best = {
+                "icao": icao,
+                "name": str(raw.get("name") or icao),
+                "lat": a_lat,
+                "lon": a_lon,
+                "range_nm": round(nm, 3),
+            }
+    return best
+
+
 def _bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dlmb = math.radians(lon2 - lon1)

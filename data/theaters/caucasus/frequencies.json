@@ -10,6 +10,7 @@
     {"icao": "UGKO", "facility": "GROUND", "callsign": "Kutaisi Ground", "frequency_mhz": 129.000, "agency": "atc"},
     {"icao": "UGKO", "facility": "TOWER", "callsign": "Kutaisi Tower", "frequency_mhz": 132.000, "agency": "atc"},
     {"icao": "UGKO", "facility": "CLEARANCE", "callsign": "Kutaisi Clearance", "frequency_mhz": 128.750, "agency": "ifr"},
+    {"icao": "UGKO", "facility": "DEPARTURE", "callsign": "Kutaisi Departure", "frequency_mhz": 132.500, "agency": "ifr"},
     {"icao": "UGKO", "facility": "APPROACH", "callsign": "Kutaisi Approach", "frequency_mhz": 133.000, "agency": "ifr"},
 
     {"icao": "UGKS", "facility": "ATIS", "callsign": "Senaki Information", "frequency_mhz": 132.225, "agency": "atc"},
