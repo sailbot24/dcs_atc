@@ -10,7 +10,7 @@ from radio.contracts import Intent, RadioMessage
 from radio.discipline import RadioDiscipline
 from radio.facts import RadioFacts
 from radio.router import RadioRouter
-from speech.asr import LocalASR, trim_silence
+from speech.asr import ASREngine, LocalASR, trim_silence
 from speech.metrics import LatencyStats, Timer
 from speech.nlu import IntentParser
 from speech.tts import LocalTTS
@@ -40,7 +40,7 @@ class SpeechPipeline:
         self,
         router: RadioRouter,
         world: WorldState,
-        asr: LocalASR | None = None,
+        asr: ASREngine | None = None,
         tts: LocalTTS | None = None,
         nlu: IntentParser | None = None,
         play: PlayFn | None = None,

@@ -16,6 +16,8 @@ def test_web_dashboard_and_radio():
     assert r.status_code == 200
     assert "DCS-ATC" in r.text
     assert "Voice stack" in r.text
+    assert 'id="asrEngine"' in r.text
+    assert "moonshine-tiny" in r.text
     assert "Mission map" in r.text
     assert 'data-tab="map"' in r.text
     assert 'data-tab="settings"' in r.text
@@ -50,6 +52,7 @@ def test_web_dashboard_and_radio():
     assert "aircraft" in body
     assert "voice" in body
     assert body["voice"]["mode"] == "ptt+text"
+    assert body["voice"]["asr_engine"] == "faster-whisper"
 
     mp = client.get("/api/map")
     assert mp.status_code == 200

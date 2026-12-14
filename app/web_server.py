@@ -31,6 +31,7 @@ class ConfigureBody(BaseModel):
     kneeboard: bool | None = None
     asr_enabled: bool | None = None
     tts_enabled: bool | None = None
+    asr_engine: str | None = None
     discipline: str | None = None
     dtc_dir: str | None = None
 
