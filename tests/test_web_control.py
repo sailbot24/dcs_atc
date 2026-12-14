@@ -68,6 +68,9 @@ def test_web_dashboard_and_radio():
     assert "maybeAutoSelectNearestAirport" in r.text
     assert "updatePositionDebug" in r.text
     assert 'id="posSourceLabel"' in r.text
+    assert 'id="telBanner"' in r.text
+    assert "No telemetry: Listen not started" in r.text
+    assert "ensureTelemetryListening" in r.text
     assert "airportsWithFrequencies" in r.text
     assert "bindAirportMarker" in r.text
     assert "natoSvg" in r.text
@@ -80,7 +83,7 @@ def test_web_dashboard_and_radio():
     assert "tracks" in map_body
     assert "nearest_airport" in map_body
     assert "position" in map_body
-    assert map_body["position"]["source"] in {"none", "export", "human_unit", "held_stale"}
+    assert map_body["position"]["source"] in {"none", "export", "human_unit", "held_stale", "idle"}
     assert map_body.get("show_package_default") is False
 
     cfg = client.post(

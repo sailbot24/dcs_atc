@@ -48,6 +48,33 @@ def _reset() -> None:
     SESSION.telemetry_mode = "idle"
 
 
+def test_idle_position_source_says_listen_not_started():
+    client = TestClient(app)
+    SESSION.configure(
+        {
+            "aircraft": "A-10C_2",
+            "callsign": "Viper 11",
+            "kneeboard": False,
+            "asr_enabled": False,
+            "tts_enabled": False,
+        }
+    )
+    _reset()
+    SESSION.telemetry_mode = "idle"
+    st = client.get("/api/state").json()
+    assert st["telemetry_mode"] == "idle"
+    assert st["ownship"] is None
+    assert st["position"]["source"] == "idle"
+    assert "Listen not started" in st["position"]["label"]
+    assert st["position"]["nearest_icao"] is None
+
+    mp = client.get("/api/map").json()
+    assert mp["ownship"] is None
+    assert mp["nearest_airport"] is None
+    assert mp["position"]["source"] == "idle"
+    assert mp["live"]["position_source"] == "idle"
+
+
 def test_radio_only_frames_do_not_refresh_ownship_age():
     """Replay Batumi, then Export ticks with no lat/lon — position age must stall."""
     world = WorldState()

@@ -259,6 +259,7 @@ class ControlSession:
                     own_stale_hidden=own_stale_hidden,
                     frame_age_s=age_s,
                     own_age_s=own_age_s,
+                    telemetry_mode=self.telemetry_mode,
                 ),
                 "tracks": len(p.world.tracks),
                 "voice": {
@@ -405,6 +406,7 @@ class ControlSession:
                     frame_age_s=age_s,
                     own_age_s=own_age_s,
                     nearest=near,
+                    telemetry_mode=self.telemetry_mode,
                 ),
                 "tracks": tracks,
                 "waypoints": list(self.last_waypoints),
@@ -449,7 +451,11 @@ class ControlSession:
                     "position_source": (
                         "held_stale"
                         if own_stale_hidden
-                        else (p.world.ownship_source if own_for_map else "none")
+                        else (
+                            p.world.ownship_source
+                            if own_for_map
+                            else ("idle" if self.telemetry_mode == "idle" else "none")
+                        )
                     ),
                     "track_count": len(tracks),
                     "airdrome_count": len(p.world.airdromes or []),
@@ -467,14 +473,20 @@ class ControlSession:
         frame_age_s: float | None,
         own_age_s: float | None,
         nearest: dict[str, Any] | None = None,
+        telemetry_mode: str = "idle",
     ) -> dict[str, Any]:
         """Where the drawn jet lat/lon came from — for the Control/Map debug strip."""
+        mode = (telemetry_mode or "idle").lower()
         if own_stale_hidden and own_held is not None:
             source = "held_stale"
             ref = own_held
         elif own_for_ui is not None:
             source = p.world.ownship_source or "export"
             ref = own_for_ui
+        elif mode == "idle":
+            # Not listening — there is no Export path. Never imply a home field.
+            source = "idle"
+            ref = None
         else:
             source = "none"
             ref = None
@@ -488,11 +500,13 @@ class ControlSession:
         return {
             "source": source,
             "label": {
-                "none": "NO FIX · waiting for Export",
+                "idle": "NO TELEMETRY · Listen not started",
+                "none": "NO FIX · Listen on · waiting for Export",
                 "export": "LIVE EXPORT",
                 "human_unit": "HUMAN UNIT (Export self-data missing)",
                 "held_stale": "HELD STALE · last fix aged out",
             }.get(source, source),
+            "telemetry_mode": mode,
             "lat": None if ref is None else ref.lat,
             "lon": None if ref is None else ref.lon,
             "frame_age_s": frame_age_s,
@@ -501,6 +515,15 @@ class ControlSession:
             "nearest_name": None if not near else near.get("name"),
             "nearest_range_nm": None if not near else near.get("range_nm"),
             "bridge_version": BRIDGE_VERSION,
+            "hint": (
+                "Click Listen :19090 under Settings (web auto-starts it; if this stays Idle, UDP bind failed)."
+                if source == "idle"
+                else (
+                    "Sit in the jet with Export bridge loaded; DCS must be running the mission."
+                    if source == "none"
+                    else None
+                )
+            ),
         }
 
     def configure(self, req: dict[str, Any]) -> dict[str, Any]:
