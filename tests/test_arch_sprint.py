@@ -179,6 +179,54 @@ def test_fighter_aim120_wstype_stays_cap_with_jtac_picture():
     assert task.kind == "cap"
 
 
+def test_cap_checkin_without_ownship_stands_by():
+    """Hostiles with no Export fix must not be briefed as a clean picture.
+
+    Check-in measures BRAA from the fighter. With no ownship it used to drop
+    the threat and say the picture was clean. Stand by instead of a false
+    bearing or a clean call.
+    """
+    world = WorldState()
+    world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 12,
+                "ownship": None,
+                "units": [
+                    {
+                        "id": "bandit",
+                        "name": "MiG_1",
+                        "type": "1",
+                        "lat": 42.2,
+                        "lon": 42.2,
+                        "alt": 6000,
+                        "heading_deg": 180,
+                        "coalition_id": 1,
+                        "human": False,
+                    }
+                ],
+            }
+        )
+    )
+    assert world.ownship is None
+    assert any(t.name == "MiG_1" and t.kind == "air" for t in world.tracks.values())
+
+    director = MissionDirector(friendly_coalition=2)
+    task = director.assign_on_checkin(world, callsign="Viper 11", aircraft_id="F-16C_50")
+    assert task.kind == "hold"
+    assert task.detail.get("reason") == "no_ownship"
+
+    p = Platform(kneeboard=False, callsign="Viper 11", aircraft_id="F-16C_50")
+    p.world.tracks = world.tracks
+    assert p.world.ownship is None
+    result = p.speech.handle_text("Overlord, Viper 11, checking in", freq_mhz=251.0)
+    text = result.message.text.lower()
+    assert "no position" in text
+    assert "picture clean" not in text
+    assert "braa" not in text
+
+
 def test_fuel_spoken_when_no_jet():
     cap = merge_capability(
         aircraft_id="F-16C_50",

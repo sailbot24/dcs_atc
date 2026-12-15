@@ -236,13 +236,24 @@ class AWACSEngine:
                 text=fallback,
                 facts=facts.model_dump(),
             )
-        fallback = f"{cs}, {station.callsign}, copy check-in, picture clean, hold for tasking."
+        reason = str((task.detail or {}).get("reason") or "")
+        if reason == "no_ownship":
+            # Hostiles are in the picture, but a BRAA with no fighter fix is a
+            # heading to the wrong place. Stand by until Export has the jet.
+            fallback = (
+                f"{cs}, {station.callsign}, copy check-in. "
+                f"Stand by, no position on you."
+            )
+            template_key = "check_in_no_position"
+        else:
+            fallback = f"{cs}, {station.callsign}, copy check-in, picture clean, hold for tasking."
+            template_key = "check_in_ack"
         facts = RadioFacts(
             facility=station.callsign,
             callsign=cs,
             intent="check_in_ack",
             style="mil_us",
-            template_key="check_in_ack",
+            template_key=template_key,
             fallback_text=fallback,
             slots={"template_facility": "AWACS"},
         )

@@ -163,7 +163,16 @@ class MissionDirector:
             )
             return task
 
-        assert air is not None and world.ownship is not None
+        # CAP BRAA is from the fighter. With no Export fix, dropping the
+        # hostile here used to make check-in say the picture was clean.
+        # Do not invent a bearing from somewhere else.
+        if air is None or world.ownship is None:
+            reason = "no_ownship" if air is not None else "picture_clean"
+            task = MissionTask(kind="hold", callsign=callsign, detail={"reason": reason})
+            self.active_task = task
+            log.info("director task=hold (%s)", reason)
+            return task
+
         b = world.braa(world.ownship.lat, world.ownship.lon, air.lat, air.lon)
         task = MissionTask(
             kind="cap",
@@ -199,8 +208,12 @@ class MissionDirector:
             if world.ownship and tr.coalition_id == world.ownship.coalition_id:
                 continue
             hostiles.append(tr)
-        if not hostiles or not world.ownship:
+        if not hostiles:
             return None
+        # Range needs a fighter fix. Still return a hostile so check-in does not
+        # call the picture clean when Export has not placed the jet yet.
+        if world.ownship is None:
+            return hostiles[0]
         o = world.ownship
 
         def score(tr: Track) -> float:
