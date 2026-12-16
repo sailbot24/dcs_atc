@@ -52,3 +52,29 @@ def test_arrival_is_not_departure_ready():
 
     depart, _ = IntentParser().parse("Batumi Tower, Viper 11, ready for departure")
     assert depart.name == IntentName.REQUEST_TAKEOFF
+
+
+def test_with_you_does_not_steal_surface_or_arrival_calls():
+    """'with you' opens Tower and Ground calls. It must not become an AWACS check-in.
+
+    The substring also sits inside 'with your', which is a normal ATIS taxi call.
+    """
+    nlu = IntentParser()
+    hold, _ = nlu.parse("Batumi Tower, Viper 11, with you, holding short runway 13")
+    assert hold.name == IntentName.READY
+    assert hold.slots.get("holding_short") is True
+
+    takeoff, _ = nlu.parse("Batumi Tower, Viper 11, with you, ready for takeoff")
+    assert takeoff.name == IntentName.REQUEST_TAKEOFF
+
+    inbound, _ = nlu.parse("Batumi Tower, Viper 11, with you, inbound")
+    assert inbound.name == IntentName.REQUEST_LANDING
+
+    taxi, _ = nlu.parse("Batumi Ground, Viper 11, with you, request taxi")
+    assert taxi.name == IntentName.REQUEST_TAXI
+
+    atis, _ = nlu.parse("Batumi Ground, Viper 11, request taxi with your information alpha")
+    assert atis.name == IntentName.REQUEST_TAXI
+
+    bare, _ = nlu.parse("Overlord, Viper 11, with you")
+    assert bare.name == IntentName.CHECK_IN
