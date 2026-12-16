@@ -27,6 +27,20 @@ def test_nlu_radar_contact_vs_check_in():
     assert chk.name == IntentName.CHECK_IN
 
 
+def test_tower_with_you_holding_short_is_a_clearance():
+    """Initial Tower contact is 'with you, holding short', not an AWACS check-in."""
+    p = Platform(kneeboard=False, callsign="Viper 11")
+    tower = next(s for s in p.router.stations if s.facility == "TOWER" and s.airport_icao == "UGSB")
+    result = p.speech.handle_text(
+        "Batumi Tower, Viper 11, with you, holding short runway 13",
+        freq_mhz=tower.frequency_mhz,
+    )
+    text = result.message.text.lower()
+    assert result.intent.name == IntentName.READY
+    assert "go ahead" not in text
+    assert "takeoff" in text or "line up" in text
+
+
 def test_takeoff_arms_pending_and_accept_ack():
     p = Platform(kneeboard=False, callsign="Viper 11")
     tower = next(s for s in p.router.stations if s.facility == "TOWER" and s.airport_icao == "UGSB")

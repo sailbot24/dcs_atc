@@ -90,10 +90,10 @@ class IntentParser:
                 "check-in",
                 "on station",
                 "available for tasking",
-                "with you",
             )
         ):
-            # Lenient AWACS / tactical check-in (CAS-specific handled above)
+            # Lenient AWACS / tactical check-in (CAS-specific handled above).
+            # "with you" is handled later: it also opens Tower and Ground calls.
             name = IntentName.CHECK_IN
         elif any(
             k in lower
@@ -167,6 +167,11 @@ class IntentParser:
             slots["cleared_hot"] = True
         elif re.search(r"\bready\b", lower):
             name = IntentName.READY
+        elif re.search(r"\bwith you\b", lower):
+            # Bare "with you" is an AWACS/IFR check-in. A word boundary keeps
+            # "with your information" from matching, and this sits after taxi,
+            # takeoff, inbound, and holding short so those calls are not stolen.
+            name = IntentName.CHECK_IN
         elif re.fullmatch(r"\s*(?:wilco|roger|copy)[.\s!]*", lower):
             # Bare ack of Contact/Switch (not a full clearance readback)
             name = IntentName.ACCEPT_HANDOFF
