@@ -29,6 +29,19 @@ def test_ifr_unknown_field_is_passed_through():
     assert intent.slots.get("dest") == "Nellis"
 
 
+def test_ifr_addressed_facility_is_not_the_destination():
+    """'Tbilisi Clearance, request IFR' names no dest. The callsign is not one."""
+    bare, _ = IntentParser().parse("Batumi Clearance, Viper 11, request IFR clearance")
+    assert bare.name == IntentName.REQUEST_IFR_CLEARANCE
+    assert bare.slots.get("dest") is None
+
+    other, _ = IntentParser().parse("Tbilisi Clearance, Viper 11, request IFR clearance")
+    assert other.slots.get("dest") is None
+
+    named, _ = IntentParser().parse("Batumi Clearance, Viper 11, request IFR Kutaisi")
+    assert named.slots.get("dest") == "Kutaisi"
+
+
 def test_cas_checkin():
     intent, _ = IntentParser().parse("Facet, Colt 11, available for CAS")
     assert intent.name == IntentName.CHECK_IN_CAS

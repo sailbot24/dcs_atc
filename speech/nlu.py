@@ -13,6 +13,29 @@ _CALLSIGN = re.compile(
     r"uzi|chevy|pony|dark|moonbeam|pointer|facet)\s*\d{1,2})\b",
     re.I,
 )
+# Leading "Batumi Clearance," is who they are calling, not where they are going.
+_ADDRESSED_FACILITY = re.compile(
+    r"^.*?\b(?:clearance|ground|tower|approach|departure|center|information|atis)\b\s*,?\s*"
+)
+
+
+def _ifr_destination(lower: str) -> str | None:
+    """Field named as the IFR destination.
+
+    A whole-transcript scan treats the addressed field ("Batumi Clearance")
+    as the dest and clears the flight back to the airport it just called.
+    """
+    to_match = re.search(r"\b(?:to|for)\s+(.+)$", lower)
+    if to_match:
+        tail = to_match.group(1)
+        dest = match_dest_alias(tail)
+        if dest is None:
+            tok = re.match(r"([a-z0-9-]{3,})", tail.strip())
+            if tok:
+                dest = tok.group(1)
+        return dest
+    body = _ADDRESSED_FACILITY.sub("", lower, count=1)
+    return match_dest_alias(body)
 
 
 class IntentParser:
@@ -41,20 +64,7 @@ class IntentParser:
             name = IntentName.UNABLE
         elif any(k in lower for k in ("request ifr", "ifr to", "clearance to", "request clearance", "ifr clearance")):
             name = IntentName.REQUEST_IFR_CLEARANCE
-            # Prefer the field named after to/for. A whole-transcript scan
-            # treats "Batumi Clearance" as the destination and clears the
-            # flight back to the departure airport.
-            dest = None
-            to_match = re.search(r"\b(?:to|for)\s+(.+)$", lower)
-            if to_match:
-                tail = to_match.group(1)
-                dest = match_dest_alias(tail)
-                if dest is None:
-                    tok = re.match(r"([a-z0-9-]{3,})", tail.strip())
-                    if tok:
-                        dest = tok.group(1)
-            else:
-                dest = match_dest_alias(lower)
+            dest = _ifr_destination(lower)
             if dest:
                 slots["dest"] = " ".join(part.capitalize() for part in dest.split())
         elif any(k in lower for k in ("field in sight", "runway in sight", "airport in sight", "visual the field")):
