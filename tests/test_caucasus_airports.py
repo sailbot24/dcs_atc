@@ -36,7 +36,23 @@ REQUIRED = {
     "class_d": {"ATIS", "GROUND", "TOWER"},  # CLR/APP optional for small fields
     "military": {"ATIS", "GROUND", "TOWER", "DEPARTURE"},
 }
-CLASS_D_FULL = {"UGSB", "UGKO", "UGSS", "URKA", "URMN", "URMO"}  # regional with CLR+APP/DEP
+CLASS_D_FULL = {"UGSB", "UGKO", "UGSS", "URKA", "URMN", "URMO"}  # regional with CLR+APP+DEP
+# Civilian fields that previously lacked DEPARTURE (Slice I deferred) — civil Tower→DEP→Center.
+CIVIL_DEPARTURE_ICAOS = {
+    "UGSB",
+    "UGKO",
+    "UG24",
+    "UGSS",
+    "UGTB",
+    "URSS",
+    "URKG",
+    "URKA",
+    "URKN",
+    "URKK",
+    "URMM",
+    "URMN",
+    "URMO",
+}
 
 
 def test_all_caucasus_airports_present():
@@ -75,15 +91,18 @@ def test_frequency_ladder_matches_airspace():
         have = by_icao[icao]
         need = set(REQUIRED[space])
         if icao in CLASS_D_FULL:
-            need |= {"CLEARANCE"}
-            # Regional Class D: CLR plus APP and/or DEP (UGSB has both).
-            assert "APPROACH" in have or "DEPARTURE" in have, icao
+            need |= {"CLEARANCE", "APPROACH", "DEPARTURE"}
         assert need <= have, f"{icao} ({space}) missing {need - have}"
 
         if space == "class_c":
             assert REQUIRED["class_c"] <= have, icao
         if space == "military":
             assert "CLEARANCE" not in have, f"military {icao} should not have clearance delivery"
+            assert "DEPARTURE" in have, f"military {icao} missing DEPARTURE"
+
+        if meta.get("kind") == "civilian":
+            assert icao in CIVIL_DEPARTURE_ICAOS
+            assert "DEPARTURE" in have, f"civilian {icao} missing DEPARTURE for Tower→Center ladder"
 
     # Batumi Approach is the real AIP APP freq (124.425); DCS ME only lists Tower.
     assert "APPROACH" in by_icao["UGSB"]

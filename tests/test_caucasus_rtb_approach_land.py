@@ -214,25 +214,40 @@ def test_rtb_recovery_follows_strip_origin_not_platform_default():
 
 
 def test_approach_outbound_speaks_departure_not_inbound():
-    """Slice I deferred: Approach after takeoff (no DEP) = radar contact outbound."""
-    # Sukhumi has APPROACH but no DEPARTURE — civil Tower arms Approach.
+    """Approach as DEPARTURE substitute: outbound radar contact ≠ inbound expect-approach.
+
+    Theater now has DEPARTURE for CLASS_D_FULL; force the substitute path by
+    binding an outbound strip and contacting Approach directly (ladder unit
+    test still covers Tower→APP when DEP is absent).
+    """
     icao = "UGSS"
     callsign = "Viper 11"
     p = Platform(kneeboard=False, callsign=callsign)
-    eng = p.atc_by_icao[icao]
-    assert not (eng.dep_name and eng.dep_freq)
     app = _approach_for(p, icao)
     assert app is not None
 
-    _eng, _twr, pending = _takeoff(p, icao, callsign)
-    assert pending is not None
-    assert pending.facility == "APPROACH"
-    assert pending.airport_icao == icao
+    eng = p.atc_by_icao[icao]
+    _place_near(p, eng, callsign)
+    flight_strip.set_strip(
+        p.world,
+        flight_strip.FlightStrip(origin_icao=icao, leg="outbound"),
+    )
+    handoff_seq.set_control_lane(p.world, "civil")
+    handoff_seq.arm_pending(
+        p.world,
+        handoff_seq.HandoffTarget(
+            facility="APPROACH",
+            callsign=app.callsign,
+            frequency_mhz=float(app.frequency_mhz),
+            airport_icao=icao,
+        ),
+        from_facility="TOWER",
+    )
 
-    mhz = float(pending.frequency_mhz)
+    mhz = float(app.frequency_mhz)
     p.set_tuned_freq(mhz)
     out = p.speech.handle_text(
-        f"{pending.callsign}, {callsign}, radar contact",
+        f"{app.callsign}, {callsign}, radar contact",
         freq_mhz=mhz,
     )
     text = out.message.text.lower()
