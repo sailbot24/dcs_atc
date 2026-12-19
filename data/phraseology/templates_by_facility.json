@@ -48,6 +48,10 @@
     "taxi": [
       "{callsign}, {facility}, taxi via {route}, hold short runway {runway}. Contact {tower} {tower_freq} when ready.",
       "{callsign}, {facility}, taxi to runway {runway} via {route}, hold short runway {runway}. Contact {tower} {tower_freq} when ready."
+    ],
+    "taxi_amend": [
+      "{callsign}, {facility}, amend taxi via {route}, hold short runway {runway}.",
+      "{callsign}, {facility}, taxi amendment, runway {runway} via {route}, hold short runway {runway}."
     ]
   },
   "JTAC": {

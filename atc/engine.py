@@ -60,6 +60,30 @@ def _atis_wind(north_mps: float, east_mps: float) -> str:
     return f"{hdg:03d} at {speed_kt}"
 
 
+def parse_wind_spoken(wind_txt: str) -> tuple[float | None, float]:
+    """Parse ATIS-style ``310 at 12`` / ``calm`` → (from_deg, speed_kt)."""
+    text = (wind_txt or "").strip().lower()
+    if not text or text == "calm":
+        return None, 0.0
+    parts = text.replace(",", " ").split()
+    # "310 at 12" or "310/12"
+    if "at" in parts:
+        try:
+            i = parts.index("at")
+            from_deg = float(parts[i - 1])
+            speed = float(parts[i + 1])
+            return from_deg % 360.0, max(0.0, speed)
+        except (ValueError, IndexError):
+            return None, 0.0
+    if "/" in text:
+        try:
+            left, right = text.split("/", 1)
+            return float(left) % 360.0, max(0.0, float(right.split()[0]))
+        except (ValueError, IndexError):
+            return None, 0.0
+    return None, 0.0
+
+
 def weather_from_world(world: WorldState | None, *, default_wind: str, default_qnh: str) -> dict[str, str]:
     """Derive ATIS wind / QNH strings from Export weather with static fallbacks."""
     wind_txt = default_wind
@@ -161,6 +185,7 @@ class ATCEngine:
         self.region = flight_strip.region_from_icao(airport_icao)
         self.states: dict[str, PilotATCState] = {}
         self.active_runway = active_runway
+        self.atis_letter = "G"
         self.wind = wind
         self.qnh = qnh
         self.taxi_routes = dict(taxi_routes or {})
@@ -190,6 +215,8 @@ class ATCEngine:
         self.hold_short_nm = float(hold_short_nm)
         self.discipline = discipline or RadioDiscipline.from_env()
         self._bind_taxi_geo()
+        # Outbound phases that get an amended taxi when ATIS runway flips.
+        self._amend_taxi_phases = frozenset({"taxi", "holding"})
 
     def _bind_taxi_geo(self) -> None:
         """Attach airport lat/lon + runway axis so hold-short uses hs_* node distance."""
@@ -337,20 +364,146 @@ class ATCEngine:
                 runway=self.active_runway,
                 taxi_route=list(self._route_for_runway(self.active_runway)),
                 parking_route=list(self.taxi_in),
+                atis_letter=self.atis_letter,
             )
         return self.states[callsign]
 
-    def set_active_runway(self, runway: str) -> None:
-        """Bind ATIS / departure runway; existing pilots keep phase, refresh route on next taxi."""
+    def bump_atis_letter(self) -> str:
+        """Advance airport information letter (A→Z→A) and sync pilot states."""
+        cur = (self.atis_letter or "G").strip().upper() or "G"
+        if cur < "A" or cur > "Z":
+            cur = "G"
+        nxt = chr(ord("A") + (ord(cur) - ord("A") + 1) % 26)
+        self.atis_letter = nxt
+        for st in self.states.values():
+            st.atis_letter = nxt
+        return nxt
+
+    def preferred_runway_for_wind(
+        self,
+        from_deg: float | None,
+        speed_kt: float = 0.0,
+        *,
+        min_speed_kt: float = 3.0,
+    ) -> str:
+        """Pick the runway with the best headwind; keep current if calm or tied."""
+        if from_deg is None or speed_kt < min_speed_kt or not self.runway_headings:
+            return self.active_runway
+        best_rw = self.active_runway
+        best_hw = float("-inf")
+        tied = False
+        for rw, hdg in self.runway_headings.items():
+            # Headwind positive when wind blows toward the approach end.
+            delta = math.radians((float(from_deg) - float(hdg) + 180.0) % 360.0 - 180.0)
+            hw = speed_kt * math.cos(delta)
+            if hw > best_hw + 1e-6:
+                best_hw = hw
+                best_rw = str(rw)
+                tied = False
+            elif abs(hw - best_hw) <= 1e-6 and str(rw) != best_rw:
+                tied = True
+        if tied and best_rw != self.active_runway:
+            # Prefer keeping the current ATIS runway on a dead heat.
+            cur_hdg = self.runway_headings.get(self.active_runway)
+            if cur_hdg is not None:
+                delta = math.radians((float(from_deg) - float(cur_hdg) + 180.0) % 360.0 - 180.0)
+                if abs(speed_kt * math.cos(delta) - best_hw) <= 1e-6:
+                    return self.active_runway
+        return best_rw
+
+    def set_active_runway(self, runway: str, *, bump_atis: bool = False) -> bool:
+        """Bind ATIS / departure runway. Returns True when the runway changed."""
         rw = str(runway or "").strip()
         if not rw:
-            return
+            return False
+        changed = rw != self.active_runway
         self.active_runway = rw
         graph_route = self._graph_route(rw)
         if graph_route:
             self.taxi_out = list(graph_route)
         elif f"to_runway_{rw}" in self.taxi_routes:
             self.taxi_out = list(self.taxi_routes[f"to_runway_{rw}"])
+        if changed and bump_atis:
+            self.bump_atis_letter()
+        return changed
+
+    def maybe_amend_taxi(
+        self,
+        callsign: str,
+        station: Station | str,
+        world: WorldState | None = None,
+        *,
+        unit_key: str | None = None,
+    ) -> RadioMessage | None:
+        """Re-plan and phrase amended taxi when mid-outbound and runway flipped."""
+        st = self._state(callsign)
+        if st.phase not in self._amend_taxi_phases:
+            return None
+        rw = self.active_runway
+        if st.runway == rw and st.taxi_route == self._route_for_runway(rw):
+            return None
+        start = self._taxi_start_node(world)
+        route = self._graph_route(rw, start=start) or self._route_for_runway(rw)
+        st.runway = rw
+        st.taxi_route = list(route)
+        fac = station.callsign if isinstance(station, Station) else str(station)
+        clr = Clearance(
+            kind="taxi_amend",
+            facility="GROUND",
+            callsign=callsign,
+            runway=rw,
+            route=list(route),
+            hold_short=True,
+            text_items={"reason": "runway change"},
+        )
+        st.last_clearance = clr
+        if world is not None:
+            key = unit_key or (world.ownship.unit_key if world.ownship else callsign)
+            world.add_clearance(key, "GROUND", "taxi_amend", clr.model_dump())
+        msg = message_from_clearance(fac, clr, expect_readback=True, style=self.style)
+        route_txt = ", ".join(route)
+        return self._with_ground_facts(
+            msg,
+            template_key="taxi_amend",
+            slots={
+                "callsign": callsign,
+                "facility": fac,
+                "route": route_txt,
+                "runway": rw,
+            },
+            must_include=[rw, *route],
+        )
+
+    def _taxi_start_node(self, world: WorldState | None) -> str | None:
+        """Nearest taxi-graph node from ownship when geo is bound; else apron."""
+        if self.taxi_net is None:
+            return None
+        default = "apron" if "apron" in self.taxi_net.nodes else None
+        own = world.ownship if world else None
+        if own is None:
+            return default
+        node = self.taxi_net.nearest_node_latlon(float(own.lat), float(own.lon))
+        return node or default
+
+    def sync_runway_from_weather(
+        self,
+        world: WorldState | None,
+        *,
+        callsign: str | None = None,
+        station: Station | str | None = None,
+        unit_key: str | None = None,
+    ) -> RadioMessage | None:
+        """Flip ATIS runway from live wind; amend mid-taxi via templates when needed."""
+        wx = weather_from_world(world, default_wind=self.wind, default_qnh=self.qnh)
+        self.wind = wx["wind"]
+        if wx.get("qnh"):
+            self.qnh = wx["qnh"]
+        from_deg, speed = parse_wind_spoken(wx["wind"])
+        preferred = self.preferred_runway_for_wind(from_deg, speed)
+        self.set_active_runway(preferred, bump_atis=True)
+        if callsign and station:
+            return self.maybe_amend_taxi(callsign, station, world, unit_key=unit_key)
+        return None
 
     def _graph_route(self, runway: str, *, start: str | None = None) -> list[str] | None:
         if self.taxi_net is None:
@@ -472,11 +625,14 @@ class ATCEngine:
         world: WorldState | None = None,
     ) -> RadioMessage:
         fac = station.callsign if isinstance(station, Station) else str(station)
+        # Wind may flip the ATIS runway before we speak Information.
+        self.sync_runway_from_weather(world)
         wx = weather_from_world(world, default_wind=self.wind, default_qnh=self.qnh)
         wind = wx["wind"]
         qnh = wx["qnh"]
         temp = wx["temp_c"]
-        letter = st.atis_letter
+        letter = self.atis_letter
+        st.atis_letter = letter
         runway = self.active_runway
         zulu = _zulu_hhmm(
             world.model_time if world is not None else None,
@@ -537,6 +693,13 @@ class ATCEngine:
         world: WorldState,
         unit_key: str,
     ) -> RadioMessage:
+        # Wind / ATIS runway flip: amend in-progress outbound taxi first.
+        amend = self.sync_runway_from_weather(
+            world, callsign=cs, station=station, unit_key=unit_key
+        )
+        if amend is not None and intent.name != IntentName.REQUEST_TAXI_PARKING:
+            return amend
+
         if intent.name == IntentName.REQUEST_STARTUP:
             clr = Clearance(kind="startup", facility="GROUND", callsign=cs)
             st.phase = "started"

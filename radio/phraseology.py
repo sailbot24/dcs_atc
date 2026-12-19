@@ -38,6 +38,18 @@ def speak_clearance(
             return f"{cs}, {fac}, taxi via {route}, runway {clearance.runway}."
         return f"{cs}, {fac}, taxi via {route}."
 
+    if kind == "taxi_amend":
+        route = ", ".join(clearance.route) if clearance.route else "taxiways"
+        rw = clearance.runway or "runway"
+        if mil:
+            return (
+                f"{cs}, {fac}, amend taxi, runway {rw} via {route}, "
+                f"hold short runway {rw}."
+            )
+        return (
+            f"{cs}, {fac}, amend taxi via {route}, hold short runway {rw}."
+        )
+
     if kind == "taxi_parking":
         route = ", ".join(clearance.route) if clearance.route else "apron"
         park = clearance.text_items.get("parking", "parking")
