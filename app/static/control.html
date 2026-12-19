@@ -421,11 +421,23 @@
 
     .wrap {
       display: grid;
-      grid-template-columns: 280px minmax(0, 1fr) 320px;
+      grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
       gap: 0;
       min-height: calc(100vh - 120px);
     }
     @media (max-width: 1100px) { .wrap { grid-template-columns: 1fr; } }
+    .station-tune-list {
+      max-height: 280px;
+      overflow: auto;
+      margin-top: 0.25rem;
+      border: 1px solid #1a1a1a;
+      background: #050505;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+    }
+    .station-tune-list .map-freq-group { padding-left: 0.55rem; padding-right: 0.55rem; }
+    .station-tune-list .map-freq-row { padding-left: 0.55rem; padding-right: 0.55rem; }
+    .station-tune-list .map-freq-hint { padding: 0.45rem 0.55rem; }
     .col { border-right: 1px solid var(--line); padding: 0.75rem; background: #000; }
     .col:last-child { border-right: 0; }
     .sec {
@@ -799,8 +811,11 @@
       <div class="sec-h">ATIS / tune</div>
       <div class="sec-b">
         <div id="atisStrip" hidden style="margin:0 0 0.55rem;padding:0.4rem 0.55rem;border:1px solid #2a3a2a;background:#0c140c;color:#8fbf8f;font-size:11px;letter-spacing:0.05em;text-transform:uppercase"></div>
-        <label>Station list (reference)</label>
-        <select id="freq"></select>
+        <label>Station list · click to tune active COM</label>
+        <select id="freq" hidden aria-hidden="true"></select>
+        <div id="stationTuneList" class="station-tune-list" aria-label="Theater stations">
+          <div class="map-freq-hint">Loading stations…</div>
+        </div>
         <div id="stationLabel" style="margin-top:0.3rem;color:#888"></div>
       </div>
     </div>
@@ -823,20 +838,6 @@
     <div class="sec">
       <div class="sec-h">Net log</div>
       <div class="sec-b"><div id="log">—</div></div>
-    </div>
-  </section>
-
-  <section class="col">
-    <div class="sec">
-      <div class="sec-h">Diagnostics</div>
-      <div class="sec-b">
-        <div id="diagPath" style="color:#666;font-size:10px;letter-spacing:0.04em;word-break:break-all;margin-bottom:0.45rem">Log file —</div>
-        <div class="row2">
-          <button type="button" id="diagRefresh">Refresh file log</button>
-          <button type="button" id="diagCopy">Copy path</button>
-        </div>
-        <pre id="diagLog" style="margin:0.55rem 0 0;max-height:220px;overflow:auto;background:#050505;border:1px solid #222;padding:0.5rem;color:#9a9a9a;font:11px/1.4 IBM Plex Mono,monospace;white-space:pre-wrap">—</pre>
-      </div>
     </div>
   </section>
 </main>
@@ -977,6 +978,18 @@
         <p class="settings-note">Auto-detects from the jet when telemetry is live. Manual pick only if detection misses.</p>
         <div class="jets" id="jets"></div>
         <button class="pri" id="applyModule" style="margin-top:0.55rem">Apply module override</button>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="sec-h">Diagnostics</div>
+      <div class="sec-b">
+        <p class="settings-note">File log for debug — kept off Control so the sortie view stays glanceable.</p>
+        <div id="diagPath" style="color:#666;font-size:10px;letter-spacing:0.04em;word-break:break-all;margin:0.45rem 0">Log file —</div>
+        <div class="row2">
+          <button type="button" id="diagRefresh">Refresh file log</button>
+          <button type="button" id="diagCopy">Copy path</button>
+        </div>
+        <pre id="diagLog" style="margin:0.55rem 0 0;max-height:280px;overflow:auto;background:#050505;border:1px solid #222;padding:0.5rem;color:#9a9a9a;font:11px/1.4 IBM Plex Mono,monospace;white-space:pre-wrap">—</pre>
       </div>
     </div>
   </div>
@@ -1195,13 +1208,57 @@ function fillPkg(){
   document.getElementById('lon').value=t.lon??'';
   document.getElementById('elev').value=t.elev_ft??0;
 }
+async function tuneActiveCom(freqMhz){
+  const f = Number(freqMhz);
+  if (!Number.isFinite(f)) return;
+  await unlockAtisAudio();
+  const body = { active_radio: state?.active_radio || 1, freq_mhz: f };
+  armAtisImmediate(f);
+  applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
+}
 function renderStations(){
   const sel=document.getElementById('freq');
   sel.innerHTML=stations.map(s=>
     `<option value="${s.frequency_mhz}">${s.frequency_mhz.toFixed(3)}  ${s.callsign}  ${s.facility}</option>`
   ).join('');
-  sel.onchange=()=>{ updateStation(); renderQuick(); };
+  renderStationTuneList();
   renderMapFrequencies();
+}
+function renderStationTuneList(){
+  const box = document.getElementById('stationTuneList');
+  if (!box) return;
+  const list = (stations || []).slice().sort((a, b) => {
+    const ia = String(a.airport_icao || a.callsign || '');
+    const ib = String(b.airport_icao || b.callsign || '');
+    if (ia !== ib) return ia.localeCompare(ib);
+    const fa = stationFacilityOrder(a.facility);
+    const fb = stationFacilityOrder(b.facility);
+    if (fa !== fb) return fa - fb;
+    return Number(a.frequency_mhz) - Number(b.frequency_mhz);
+  });
+  if (!list.length) {
+    box.innerHTML = `<div class="map-freq-hint">No theater stations loaded.</div>`;
+    return;
+  }
+  const active = state ? Number(state.freq_mhz) : Number(document.getElementById('freq')?.value);
+  let html = '';
+  let lastGroup = null;
+  for (const s of list) {
+    const group = String(s.airport_icao || s.callsign || 'OTHER').toUpperCase();
+    if (group !== lastGroup) {
+      html += `<div class="map-freq-group">${group}</div>`;
+      lastGroup = group;
+    }
+    const on = Number.isFinite(active) && Math.abs(Number(s.frequency_mhz) - active) < 0.001;
+    html += `<button type="button" class="map-freq-row${on?' active':''}" data-mhz="${s.frequency_mhz}">
+      <span class="map-freq-mhz">${Number(s.frequency_mhz).toFixed(3)}</span>
+      <span class="map-freq-meta">${s.facility} · ${s.callsign}</span>
+    </button>`;
+  }
+  box.innerHTML = html;
+  box.querySelectorAll('.map-freq-row').forEach(btn => {
+    btn.onclick = () => tuneActiveCom(btn.dataset.mhz);
+  });
 }
 function stationFacilityOrder(facility){
   const order = {ATIS:0, CLEARANCE:1, GROUND:2, TOWER:3, APPROACH:4, DEPARTURE:5};
@@ -1363,14 +1420,7 @@ function renderMapFrequencies(){
   }).join('');
   box.innerHTML = head + rows;
   box.querySelectorAll('.map-freq-row').forEach(btn => {
-    btn.onclick = async () => {
-      const f = Number(btn.dataset.mhz);
-      if (!Number.isFinite(f)) return;
-      await unlockAtisAudio();
-      const body = { active_radio: state?.active_radio || 1, freq_mhz: f };
-      armAtisImmediate(f);
-      applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
-    };
+    btn.onclick = () => tuneActiveCom(btn.dataset.mhz);
   });
 }
 function airportFreqPopupHtml(icao, name){
@@ -1546,6 +1596,7 @@ function applyState(st){
   for(const o of opts){ if(Math.abs(Number(o.value)-st.freq_mhz)<Math.abs(Number(best.value)-st.freq_mhz)) best=o; }
   if(best) document.getElementById('freq').value=best.value;
   updateStation(); renderQuick();
+  renderStationTuneList();
   updateAtisStrip(st);
   // Only consume the immediate flag once state shows the armed ATIS freq —
   // a concurrent /api/state poll must not clear it while configure is in flight.
@@ -2689,15 +2740,6 @@ const asrEngineEl = document.getElementById('asrEngine');
 if (asrEngineEl) asrEngineEl.onchange = () => applyAsrEngine().catch(console.error);
 document.getElementById('com1Btn').onclick=()=>setActiveRadio(1);
 document.getElementById('com2Btn').onclick=()=>setActiveRadio(2);
-document.getElementById('freq').addEventListener('change', async ()=>{
-  // Station list is a manual tune of the active COM when jet isn't feeding, or override.
-  const f = Number(document.getElementById('freq').value);
-  if (!Number.isFinite(f)) return;
-  await unlockAtisAudio();
-  const body = { active_radio: state?.active_radio || 1, freq_mhz: f };
-  armAtisImmediate(f);
-  applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
-});
 document.getElementById('send').onclick=sendTx;
 document.getElementById('gen').onclick=generate;
 document.getElementById('exp').onclick=exportPkg;
