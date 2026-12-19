@@ -1,10 +1,10 @@
 """Caucasus proof-loop Monte Carlo harness (fixtures only; no live DCS).
 
 Legs: Ground → Tower → Departure → Overlord check-in → CAP|CAS →
-(JTAC stubbed) → RTB → Approach → Land.
+JTAC (CAS nine-line / talk-on) → RTB → Approach → Land.
 
 Engines authorize; templates speak. Reuses Platform + TelemetryFrame patterns
-from ``test_caucasus_tower_to_overlord`` / gate-to-gate fixtures.
+from ``test_caucasus_tower_to_overlord`` / gate-to-gate / CAS→JTAC fixtures.
 """
 
 from __future__ import annotations
@@ -269,6 +269,107 @@ def _inject_task_picture(p: Platform, scenario: Scenario, eng) -> None:
     )
 
 
+def _run_jtac_cas_terminal(p: Platform, *, callsign: str) -> LegResult:
+    """Drive Pointer nine-line / talk-on → cleared hot (CAS→JTAC fixture path).
+
+    Mirrors ``test_caucasus_cas_jtac._pointer_nine_line_to_hot`` but scores
+    pass/fail instead of asserting.
+    """
+    pending = handoff_seq.get_pending(p.world)
+    if pending is None or pending.facility.upper() not in {
+        "JTAC_TERMINAL",
+        "JTAC_TASKING",
+        "JTAC",
+    }:
+        return _fail("jtac", "CAS did not arm JTAC pending", "")
+
+    mhz = float(pending.frequency_mhz)
+    jtac_cs = pending.callsign
+    p.set_tuned_freq(mhz)
+
+    inbound = p.speech.handle_text(
+        f"{jtac_cs}, {callsign}, IP inbound",
+        freq_mhz=mhz,
+    )
+    t = inbound.message.text
+    lower = t.lower()
+    if _unable(t):
+        return _fail("jtac", "unable on IP inbound", t)
+    if "ready to copy" not in lower and "9-line" not in lower:
+        return _fail("jtac", "nine-line prompt missing", t)
+
+    nine = p.speech.handle_text(
+        f"{jtac_cs}, {callsign}, ready to copy",
+        freq_mhz=mhz,
+    )
+    t = nine.message.text
+    lower = t.lower()
+    if _unable(t):
+        return _fail("jtac", "unable on ready to copy", t)
+    if "line 1" not in lower or "line 9" not in lower:
+        return _fail("jtac", "nine-line body incomplete", t)
+    if "remarks" not in lower or "restrictions" not in lower:
+        return _fail("jtac", "remarks/restrictions missing", t)
+    if "read back" not in lower:
+        return _fail("jtac", "readback prompt missing", t)
+    if nine.message.tasking is None:
+        return _fail("jtac", "tasking/nine_line missing on message", t)
+    nl = nine.message.tasking.nine_line
+    line7 = str(nl.get("line7", "")).lower()
+    if line7 not in {"no mark", "talk-on"}:
+        return _fail("jtac", f"expected talk-on mark, got line7={line7!r}", t)
+    remarks = " ".join(nl.get("remarks") or []).lower()
+    if "talking" not in remarks or "observer" not in remarks:
+        return _fail("jtac", "talk-on observer remarks missing", t)
+
+    readback = (
+        f"{callsign}, line 4 {nl['line4']}, line 6 {nl['line6']}, "
+        f"restrictions {' '.join(nl['restrictions'])}"
+    )
+    rb = p.speech.handle_text(readback, freq_mhz=mhz)
+    t = rb.message.text
+    if "readback correct" not in t.lower():
+        return _fail("jtac", "readback not accepted", t)
+
+    eyes = p.speech.handle_text(
+        f"{jtac_cs}, {callsign}, eyes on",
+        freq_mhz=mhz,
+    )
+    t = eyes.message.text
+    eyes_lower = t.lower()
+    if "copy eyes on" not in eyes_lower:
+        return _fail("jtac", "eyes-on ack missing", t)
+    # Phrase may say "request cleared hot when ready" — only reject premature grant.
+    if f"{jtac_cs.lower()}, cleared hot" in eyes_lower or eyes_lower.startswith(
+        "cleared hot"
+    ):
+        return _fail("jtac", "cleared hot before request", t)
+
+    hot = p.speech.handle_text(
+        f"{jtac_cs}, {callsign}, request cleared hot",
+        freq_mhz=mhz,
+    )
+    t = hot.message.text
+    if "cleared hot" not in t.lower():
+        return _fail("jtac", "cleared hot missing", t)
+
+    st = p.jtac.pilots.get(callsign)
+    phase = st.phase if st is not None else None
+    observer = (
+        st.site.observer.name
+        if st is not None and st.site is not None
+        else None
+    )
+    if phase != "cleared_hot":
+        return _fail("jtac", f"pilot phase={phase!r}, expected cleared_hot", t)
+
+    return _pass(
+        "jtac",
+        f"cleared_hot via {jtac_cs} obs={observer}",
+        t,
+    )
+
+
 def _inject_bingo(p: Platform, scenario: Scenario, eng) -> None:
     lat = float(eng.airport_lat or 41.6)
     lon = float(eng.airport_lon or 41.6)
@@ -319,7 +420,12 @@ def run_scenario(scenario: Scenario) -> ScenarioResult:
         if scenario.flip_runway:
             recip = _RECIPROCAL.get(scenario.icao, {}).get(eng.active_runway)
             if recip:
-                eng.set_active_runway(recip)
+                # Align ATIS wind so sync_runway_from_weather keeps the flip
+                # (#34 re-picks from wind on every Ground call).
+                hdg = eng.runway_headings.get(recip)
+                if hdg is not None:
+                    eng.wind = f"{int(round(float(hdg)))} at 12"
+                eng.set_active_runway(recip, bump_atis=True)
 
         _place_near(p, eng, scenario.callsign)
         cs = scenario.callsign
@@ -421,25 +527,11 @@ def run_scenario(scenario: Scenario) -> ScenarioResult:
             return result
         result.legs.append(_pass("task", scenario.task, t))
 
-        # --- jtac (stubbed; another worker owns CAS terminal path) ---
+        # --- jtac (CAS: real nine-line / talk-on; CAP: N/A) ---
         if scenario.task == "cas":
-            jtac_pending = handoff_seq.get_pending(p.world)
-            if jtac_pending is not None and jtac_pending.facility.upper() in {
-                "JTAC_TERMINAL",
-                "JTAC_TASKING",
-                "JTAC",
-            }:
-                result.legs.append(
-                    _skip(
-                        "jtac",
-                        f"stub armed {jtac_pending.callsign} "
-                        f"{jtac_pending.frequency_mhz:.3f}",
-                    )
-                )
-            else:
-                result.legs.append(
-                    _fail("jtac", "CAS did not arm JTAC pending", "")
-                )
+            jtac_leg = _run_jtac_cas_terminal(p, callsign=cs)
+            result.legs.append(jtac_leg)
+            if jtac_leg.status == "fail":
                 return result
         else:
             result.legs.append(_skip("jtac", "N/A for CAP"))

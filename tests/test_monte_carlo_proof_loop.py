@@ -67,13 +67,46 @@ def test_monte_carlo_batch_pass_rate():
     _results, summary = run_monte_carlo(n=32, seed=42)
     assert summary.n_scenarios == 32
     assert summary.n_passed == 32, summary.format_report()
-    # Approach passes when theater has APP (incl. UGSB); skip only if absent.
-    # JTAC nine-line is stubbed here (skip, not fail).
+    # Approach passes when theater has APP (incl. UGSB after #38).
+    # JTAC passes on CAS (real nine-line); skips on CAP.
     assert summary.per_leg["jtac"]["fail"] == 0
+    assert summary.per_leg["jtac"]["pass"] > 0
+    assert summary.per_leg["jtac"]["skip"] > 0
     assert summary.per_leg["approach"]["fail"] == 0
     assert summary.per_leg["approach"]["skip"] == 0  # majors all have APP now
     assert summary.per_leg["rtb"]["fail"] == 0
     assert summary.per_leg["land"]["fail"] == 0
+
+
+def test_proof_loop_cas_jtac_cleared_hot():
+    """CAS scenarios exercise real Pointer nine-line → cleared hot (not stub)."""
+    sc = Scenario(
+        seed=2,
+        icao="UGSB",
+        callsign="Colt 11",
+        aircraft_id="A-10C_2",
+        task="cas",
+        flip_runway=False,
+    )
+    res = run_scenario(sc)
+    jtac = res.leg_map()["jtac"]
+    assert jtac.status == "pass", (jtac.detail, jtac.text[:120])
+    assert "cleared_hot" in jtac.detail
+    assert res.passed
+
+
+def test_proof_loop_cap_skips_jtac():
+    sc = Scenario(
+        seed=3,
+        icao="UGTB",
+        callsign="Viper 11",
+        aircraft_id="F-16C_50",
+        task="cap",
+        flip_runway=False,
+    )
+    res = run_scenario(sc)
+    assert res.leg_map()["jtac"].status == "skip"
+    assert res.passed
 
 
 def test_generate_scenarios_covers_majors():
