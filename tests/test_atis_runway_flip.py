@@ -125,3 +125,58 @@ def test_apron_taxi_after_flip_uses_new_route_without_amend():
     assert "31" in msg.text
     assert "whiskey" in text and "delta" in text
     assert msg.facts and msg.facts.get("template_key") == "taxi"
+
+
+def test_after_amend_ready_handoffs_tower_not_re_amend():
+    """Position-based amend route must not block the next Ground ready call."""
+    from world.state import Ownship
+
+    eng = _batumi_engine()
+    gnd = eng.stations[0]
+    world = WorldState()
+    eng.handle(
+        Intent(name=IntentName.REQUEST_TAXI, callsign="Viper 11", transcript="request taxi"),
+        world,
+        gnd,
+    )
+    world.weather = {"wind": {"x": -4.5, "z": 3.5}, "pressure": 29.92}
+    amend = eng.handle(
+        Intent(name=IntentName.READY, callsign="Viper 11", transcript="holding short"),
+        world,
+        gnd,
+    )
+    assert amend.facts and amend.facts.get("template_key") == "taxi_amend"
+    # Non-apron route after amend: old equality check would re-amend forever.
+    st = eng._state("Viper 11")
+    assert st.runway == "31"
+    st.taxi_route = ["Delta"]
+    world.ownship = Ownship(
+        unit_key="Viper_11",
+        callsign="Viper 11",
+        lat=41.6096,
+        lon=41.6002,
+        alt_ft=30.0,
+        heading_deg=124.0,
+        on_ground=True,
+        coalition_id=2,
+    )
+    ready = eng.handle(
+        Intent(name=IntentName.READY, callsign="Viper 11", transcript="ready for departure"),
+        world,
+        gnd,
+    )
+    text = ready.text.lower()
+    assert "amend" not in text
+    assert "tower" in text or "contact" in text or "switch" in text
+
+
+def test_crosswind_hysteresis_keeps_active_runway():
+    eng = _batumi_engine(active_runway="13")
+    # Pure crosswind ~217°: both runways similar; keep 13.
+    assert eng.preferred_runway_for_wind(217.0, 10.0) == "13"
+    eng.set_active_runway("31")
+    assert eng.preferred_runway_for_wind(217.0, 10.0) == "31"
+    # Small noise toward 31 while on 13 must not flip without advantage.
+    assert eng.preferred_runway_for_wind(220.0, 8.0, min_advantage_kt=2.0) == "31"
+    eng.set_active_runway("13")
+    assert eng.preferred_runway_for_wind(220.0, 8.0, min_advantage_kt=2.0) == "13"

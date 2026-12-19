@@ -379,37 +379,46 @@ class ATCEngine:
             st.atis_letter = nxt
         return nxt
 
+    def _headwind_kt(self, runway: str, from_deg: float, speed_kt: float) -> float | None:
+        hdg = self.runway_headings.get(runway)
+        if hdg is None:
+            return None
+        delta = math.radians((float(from_deg) - float(hdg) + 180.0) % 360.0 - 180.0)
+        return speed_kt * math.cos(delta)
+
     def preferred_runway_for_wind(
         self,
         from_deg: float | None,
         speed_kt: float = 0.0,
         *,
         min_speed_kt: float = 3.0,
+        min_advantage_kt: float = 2.0,
     ) -> str:
-        """Pick the runway with the best headwind; keep current if calm or tied."""
+        """Pick the runway with the best headwind; keep current if calm or close.
+
+        ``min_advantage_kt`` hysteresis stops Export wind noise from flipping
+        ATIS near a pure crosswind on successive telemetry frames.
+        """
         if from_deg is None or speed_kt < min_speed_kt or not self.runway_headings:
             return self.active_runway
         best_rw = self.active_runway
         best_hw = float("-inf")
-        tied = False
-        for rw, hdg in self.runway_headings.items():
-            # Headwind positive when wind blows toward the approach end.
-            delta = math.radians((float(from_deg) - float(hdg) + 180.0) % 360.0 - 180.0)
-            hw = speed_kt * math.cos(delta)
+        for rw in self.runway_headings:
+            hw = self._headwind_kt(str(rw), from_deg, speed_kt)
+            if hw is None:
+                continue
             if hw > best_hw + 1e-6:
                 best_hw = hw
                 best_rw = str(rw)
-                tied = False
-            elif abs(hw - best_hw) <= 1e-6 and str(rw) != best_rw:
-                tied = True
-        if tied and best_rw != self.active_runway:
-            # Prefer keeping the current ATIS runway on a dead heat.
-            cur_hdg = self.runway_headings.get(self.active_runway)
-            if cur_hdg is not None:
-                delta = math.radians((float(from_deg) - float(cur_hdg) + 180.0) % 360.0 - 180.0)
-                if abs(speed_kt * math.cos(delta) - best_hw) <= 1e-6:
-                    return self.active_runway
-        return best_rw
+        if best_rw == self.active_runway:
+            return self.active_runway
+        cur_hw = self._headwind_kt(self.active_runway, from_deg, speed_kt)
+        if cur_hw is None:
+            return best_rw
+        # Flip only when the challenger clearly beats the current ATIS runway.
+        if best_hw >= cur_hw + float(min_advantage_kt):
+            return best_rw
+        return self.active_runway
 
     def set_active_runway(self, runway: str, *, bump_atis: bool = False) -> bool:
         """Bind ATIS / departure runway. Returns True when the runway changed."""
@@ -440,7 +449,9 @@ class ATCEngine:
         if st.phase not in self._amend_taxi_phases:
             return None
         rw = self.active_runway
-        if st.runway == rw and st.taxi_route == self._route_for_runway(rw):
+        # Gate on runway only — position-based routes differ from apron defaults
+        # and must not re-trigger amend on the next Ground call.
+        if st.runway == rw:
             return None
         start = self._taxi_start_node(world)
         route = self._graph_route(rw, start=start) or self._route_for_runway(rw)
