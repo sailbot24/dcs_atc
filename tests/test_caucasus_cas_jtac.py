@@ -11,7 +11,7 @@ import pytest
 from app.platform import Platform
 from bridge.ingest import TelemetryFrame
 from radio import handoff as handoff_seq
-from test_caucasus_tower_to_overlord import (
+from tests.test_caucasus_tower_to_overlord import (
     _inject_cas_picture,
     _tower_to_overlord_task,
 )
