@@ -1,0 +1,66 @@
+"""Monte Carlo proof-loop harness regression (fixtures; no live DCS)."""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.harness.proof_loop import (
+    MAJOR_ICAOS,
+    Scenario,
+    generate_scenarios,
+    run_monte_carlo,
+    run_scenario,
+)
+
+
+@pytest.mark.parametrize("icao", MAJOR_ICAOS)
+@pytest.mark.parametrize("task", ("cap", "cas"))
+def test_proof_loop_smoke_per_major(icao: str, task: str):
+    sc = Scenario(
+        seed=0,
+        icao=icao,
+        callsign="Viper 11" if task == "cap" else "Colt 11",
+        aircraft_id="F-16C_50" if task == "cap" else "A-10C_2",
+        task=task,  # type: ignore[arg-type]
+        flip_runway=False,
+    )
+    res = run_scenario(sc)
+    assert res.passed, (
+        f"{icao}/{task}: {[ (l.leg, l.status, l.detail, l.text[:80]) for l in res.legs ]}"
+    )
+
+
+def test_proof_loop_runway_flip_ugtB():
+    sc = Scenario(
+        seed=1,
+        icao="UGTB",
+        callsign="Hawk 11",
+        aircraft_id="F-16C_50",
+        task="cap",
+        flip_runway=True,
+    )
+    res = run_scenario(sc)
+    ground = res.leg_map()["ground"]
+    assert ground.status == "pass"
+    assert "31L" in ground.text or "31" in ground.text
+    assert res.passed
+
+
+def test_monte_carlo_batch_pass_rate():
+    """Seeded batch across majors — every scenario must pass (skips OK)."""
+    _results, summary = run_monte_carlo(n=32, seed=42)
+    assert summary.n_scenarios == 32
+    assert summary.n_passed == 32, summary.format_report()
+    # Approach may skip at UGSB (no APP station); JTAC always skip/stub.
+    assert summary.per_leg["jtac"]["fail"] == 0
+    assert summary.per_leg["approach"]["fail"] == 0
+    assert summary.per_leg["rtb"]["fail"] == 0
+    assert summary.per_leg["land"]["fail"] == 0
+
+
+def test_generate_scenarios_covers_majors():
+    scenarios = generate_scenarios(n=16, seed=7)
+    icaos = {s.icao for s in scenarios}
+    assert icaos == set(MAJOR_ICAOS)
+    assert any(s.task == "cap" for s in scenarios)
+    assert any(s.task == "cas" for s in scenarios)
