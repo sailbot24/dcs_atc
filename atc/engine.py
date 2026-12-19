@@ -537,6 +537,59 @@ class ATCEngine:
                 return list(v)
         return list(self.taxi_out)
 
+    def chart_taxi_path(
+        self,
+        *,
+        world: WorldState | None = None,
+        callsign: str | None = None,
+        runway: str | None = None,
+    ) -> dict[str, Any]:
+        """Engine-authorized outbound taxi path for chart highlight (no UI logic).
+
+        Prefers graph pathfinding to the active (or assigned) runway hold-short.
+        When ownship geo is available, start from the nearest diagram node.
+        Falls back to canned ``to_runway_*`` taxiway names when the graph fails.
+        """
+        cs = (callsign or "").strip()
+        st = self.states.get(cs) if cs else None
+        rw = str(runway or (st.runway if st else None) or self.active_runway or "").strip()
+        start_node: str | None = None
+        if self.taxi_net is not None and world is not None and world.ownship is not None:
+            own = world.ownship
+            # Match at_hold_short: ignore null-island / unset Export coords.
+            if (
+                self.taxi_net.geo_bound
+                and not (abs(own.lat) < 0.01 and abs(own.lon) < 0.01)
+            ):
+                start_node = self.taxi_net.nearest_node_latlon(float(own.lat), float(own.lon))
+
+        routed = None
+        if self.taxi_net is not None and rw:
+            routed = self.taxi_net.route_to_hold_short(
+                rw, start=start_node or "apron"
+            )
+
+        if routed is not None:
+            names = list(routed.taxiway_names) or list(self._route_for_runway(rw))
+            return {
+                "runway": routed.runway,
+                "node_path": list(routed.node_path),
+                "taxiway_names": names,
+                "hold_short_node": routed.hold_short_node,
+                "start_node": routed.start_node,
+                "source": "graph",
+            }
+
+        canned = list(self._route_for_runway(rw)) if rw else list(self.taxi_out)
+        return {
+            "runway": rw,
+            "node_path": [],
+            "taxiway_names": canned,
+            "hold_short_node": None,
+            "start_node": None,
+            "source": "canned",
+        }
+
     def _push_face(self, runway: str) -> str:
         hdg = float(self.runway_headings.get(runway) or 180.0)
         # Face roughly toward runway heading for departure

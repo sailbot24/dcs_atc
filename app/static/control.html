@@ -1006,7 +1006,7 @@
         <div>Frequencies <span id="mapFreqCount">click airport</span></div>
         <button type="button" id="mapFreqClear" hidden>Clear</button>
       </div>
-      <div id="mapFreqList"><div class="map-freq-hint">Map only — click an airport (or pick a Charts field, then return here) to list freqs and tune the active COM.</div></div>
+      <div id="mapFreqList"><div class="map-freq-hint">Map only — click an airport marker to list Ground / Tower / ATIS and tune the active COM.</div></div>
     </aside>
   </div>
 </section>
@@ -1017,13 +1017,16 @@
     <select id="chartAirport"></select>
     <span id="chartSource">—</span>
     <div class="spacer"></div>
-    <span id="chartHint">In-game sign names · also published to DCS kneeboard</span>
+    <span id="chartHint">Live taxi path from ATC engine · in-game sign names</span>
   </div>
   <div class="charts-body">
     <div id="chartSvgHost">—</div>
     <aside class="chart-side">
       <h3>Active route</h3>
       <div class="route" id="chartRoute">—</div>
+      <div id="chartPathMeta" style="color:#666;margin:0 0 0.8rem;font-size:10px;letter-spacing:0.06em;text-transform:uppercase">—</div>
+      <h3>Field freqs</h3>
+      <div id="chartFreqs" style="margin:0 0 0.8rem">—</div>
       <h3>Kneeboard</h3>
       <div id="chartKneeboard" style="color:#666;word-break:break-all">—</div>
     </aside>
@@ -1037,8 +1040,8 @@
 let aircraft=[], packages=[], stations=[], selectedJet=null, state=null;
 let mapData=null, followOwnship=false, leafletMap=null, overlayGroup=null, mapReady=false;
 let mapStream=null, basemapLayer=null, didAutoFitLive=false;
-let selectedMapAirport=null; // { icao, name }
-let airportSelectManual=false; // true after a click / chart pick; auto nearest must not override
+let selectedMapAirport=null; // { icao, name } — Map freq rail only
+let airportSelectManual=false; // true after a Map click / Charts pick; auto nearest must not override
 const QUICK = {
   // No hard-coded Batumi — use the tuned station callsign when known.
   'GROUND': ['Ground, Colt 11, request taxi'],
@@ -1129,20 +1132,37 @@ async function loadChartsIndex(){
 }
 async function selectChart(icao, opts={}){
   if (!icao) return;
+  if (!opts.auto) airportSelectManual = true;
   const sel = document.getElementById('chartAirport');
   if (sel && sel.value !== icao) sel.value = icao;
   const data = await j(`/api/charts/${encodeURIComponent(icao)}`);
   document.getElementById('chartSource').textContent =
     (data.sign_source === 'in_game') ? 'IN-GAME SIGNS' : 'DERIVED LAYOUT';
   document.getElementById('chartSvgHost').innerHTML = data.svg || '—';
-  const route = (data.route_active || []).join(', ') || '—';
+  const path = data.path || {};
+  const route = (path.taxiway_names || data.route_active || []).join(', ') || '—';
+  const rwy = path.runway || data.active_runway || '—';
   document.getElementById('chartRoute').textContent =
-    `RWY ${data.active_runway || '—'} via ${route}, hold short runway ${data.active_runway || '—'}`;
+    `RWY ${rwy} via ${route}, hold short runway ${rwy}`;
+  const meta = document.getElementById('chartPathMeta');
+  if (meta) {
+    const src = (path.source || '—').toUpperCase();
+    const nodes = (path.node_path || []).length;
+    meta.textContent = nodes
+      ? `${src} · ${nodes} nodes · ${path.start_node || '?'} → ${path.hold_short_node || '?'}`
+      : `${src} · text route only`;
+  }
+  const freqBox = document.getElementById('chartFreqs');
+  if (freqBox) {
+    const freqs = data.frequencies || [];
+    freqBox.innerHTML = freqs.length
+      ? freqs.map(f =>
+          `<div class="freq-row"><span>${f.facility} · ${f.callsign}</span><b>${Number(f.frequency_mhz).toFixed(3)}</b></div>`
+        ).join('')
+      : '—';
+  }
   document.getElementById('chartKneeboard').textContent =
     (data.kneeboard_paths||[]).slice(0,2).join('\n') || 'Kneeboard publish off / unavailable';
-  // Keep Map freq rail in sync when a Charts field is picked (rail itself is Map-only).
-  const name = data.name || (chartsIndex.find(c => c.icao === icao)?.name) || icao;
-  selectMapAirport(icao, name, { auto: !!opts.auto });
 }
 
 function renderJets(){
@@ -1318,7 +1338,7 @@ function renderMapFrequencies(){
 
   if (!selectedMapAirport) {
     if (countEl) countEl.textContent = 'click airport';
-    box.innerHTML = `<div class="map-freq-hint">Map only — click an airport here, or pick a Charts field then return to Map, to list freqs and tune the active COM.</div>`;
+    box.innerHTML = `<div class="map-freq-hint">Map only — click an airport marker, then tune a freq into the active COM. Charts lists field freqs in its side panel.</div>`;
     return;
   }
 

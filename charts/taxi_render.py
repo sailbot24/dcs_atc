@@ -69,7 +69,98 @@ def _xy(node: list[float] | tuple[float, float], margin: float = 80.0) -> tuple[
     return x, y
 
 
-def render_taxi_svg(net: dict[str, Any]) -> str:
+def svg_points_for_nodes(
+    nodes: dict[str, Any],
+    node_path: list[str] | tuple[str, ...],
+) -> list[tuple[float, float]]:
+    """Map diagram node ids → SVG canvas coordinates (same space as render_taxi_svg)."""
+    out: list[tuple[float, float]] = []
+    for nid in node_path:
+        xy = nodes.get(nid)
+        if not isinstance(xy, (list, tuple)) or len(xy) < 2:
+            continue
+        out.append(_xy((float(xy[0]), float(xy[1]))))
+    return out
+
+
+def taxi_path_highlight_markup(
+    points: list[tuple[float, float]],
+    *,
+    runway: str = "",
+    source: str = "graph",
+    taxiway_names: list[str] | None = None,
+) -> str:
+    """SVG ``<g>`` overlay for a computed taxi path (extensible id/data attrs)."""
+    if len(points) < 2:
+        return ""
+    pts = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
+    via = escape(", ".join(taxiway_names or []))
+    rw = escape(str(runway or ""))
+    src = escape(str(source or "graph"))
+    return (
+        f'<g id="dcs-atc-taxi-path" class="taxi-path-highlight" '
+        f'data-runway="{rw}" data-source="{src}" data-via="{via}">'
+        f'<polyline points="{pts}" fill="none" stroke="#7dffa0" stroke-width="16" '
+        f'stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>'
+        f'<polyline points="{pts}" fill="none" stroke="#b8ffd0" stroke-width="5" '
+        f'stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<circle cx="{points[0][0]:.1f}" cy="{points[0][1]:.1f}" r="9" '
+        f'fill="#0b0f0c" stroke="#7dffa0" stroke-width="2"/>'
+        f'<circle cx="{points[-1][0]:.1f}" cy="{points[-1][1]:.1f}" r="9" '
+        f'fill="#7dffa0" stroke="#0b0f0c" stroke-width="2"/>'
+        f"</g>"
+    )
+
+
+def inject_taxi_path_highlight(
+    svg: str,
+    points: list[tuple[float, float]],
+    *,
+    runway: str = "",
+    source: str = "graph",
+    taxiway_names: list[str] | None = None,
+) -> str:
+    """Inject (or replace) the live path overlay on an existing chart SVG."""
+    markup = taxi_path_highlight_markup(
+        points, runway=runway, source=source, taxiway_names=taxiway_names
+    )
+    if not markup:
+        return svg
+    # Drop a previous overlay so refresh stays idempotent.
+    start = svg.find('<g id="dcs-atc-taxi-path"')
+    if start >= 0:
+        end = svg.find("</g>", start)
+        if end >= 0:
+            svg = svg[:start] + svg[end + 4 :]
+    close = svg.rfind("</svg>")
+    if close < 0:
+        return svg + "\n" + markup
+    return svg[:close] + markup + "\n" + svg[close:]
+
+
+def apply_path_highlight(
+    svg: str,
+    net: dict[str, Any],
+    path: dict[str, Any] | None,
+) -> str:
+    """Highlight ``path['node_path']`` on ``svg`` using network node coordinates."""
+    if not path:
+        return svg
+    nodes = net.get("nodes") or {}
+    node_path = path.get("node_path") or []
+    points = svg_points_for_nodes(nodes, list(node_path))
+    if len(points) < 2:
+        return svg
+    return inject_taxi_path_highlight(
+        svg,
+        points,
+        runway=str(path.get("runway") or ""),
+        source=str(path.get("source") or "graph"),
+        taxiway_names=list(path.get("taxiway_names") or []),
+    )
+
+
+def render_taxi_svg(net: dict[str, Any], *, path: dict[str, Any] | None = None) -> str:
     icao = escape(str(net.get("icao") or ""))
     name = escape(str(net.get("name") or icao))
     source = str(net.get("sign_source") or "derived")
@@ -80,10 +171,12 @@ def render_taxi_svg(net: dict[str, Any]) -> str:
     hold_shorts = net.get("hold_shorts") or []
     routes = net.get("routes") or {}
     rw_key = f"to_runway_{net.get('active_runway')}"
-    route = routes.get(rw_key) or next(
-        (v for k, v in routes.items() if k.startswith("to_runway_")),
-        [],
-    )
+    route = list(path.get("taxiway_names") or []) if path else []
+    if not route:
+        route = routes.get(rw_key) or next(
+            (v for k, v in routes.items() if k.startswith("to_runway_")),
+            [],
+        )
 
     parts: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" '
@@ -128,8 +221,11 @@ def render_taxi_svg(net: dict[str, Any]) -> str:
         x1, y1 = _xy(a)
         x2, y2 = _xy(b)
         label = escape(str(seg.get("name") or ""))
+        fr = escape(str(seg.get("from") or ""))
+        to = escape(str(seg.get("to") or ""))
         parts.append(
-            f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
+            f'<line class="taxi-seg" data-from="{fr}" data-to="{to}" data-taxiway="{label}" '
+            f'x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
             f'stroke="#6a9a6a" stroke-width="10" stroke-linecap="round"/>'
         )
         mx, my = (x1 + x2) / 2, (y1 + y2) / 2
@@ -192,6 +288,16 @@ def render_taxi_svg(net: dict[str, Any]) -> str:
         f'<text x="60" y="{y0+185:.0f}" fill="#555" font-family="Consolas,monospace" font-size="12">'
         f"ATC speaks in-game sign names where painted; derived elsewhere.</text>"
     )
+    if path and (path.get("node_path") or []):
+        pts = svg_points_for_nodes(nodes, list(path.get("node_path") or []))
+        markup = taxi_path_highlight_markup(
+            pts,
+            runway=str(path.get("runway") or net.get("active_runway") or ""),
+            source=str(path.get("source") or "graph"),
+            taxiway_names=list(path.get("taxiway_names") or route),
+        )
+        if markup:
+            parts.append(markup)
     parts.append("</svg>")
     return "\n".join(parts)
 

@@ -649,7 +649,7 @@ class ControlSession:
         return {"theater": self.theater, "charts": items}
 
     def chart_for_icao(self, icao: str, *, publish_kneeboard: bool = False) -> dict[str, Any] | None:
-        from charts.taxi_render import render_taxi_svg, theater_charts_dir
+        from charts.taxi_render import apply_path_highlight, render_taxi_svg, theater_charts_dir
 
         p = self._ensure_platform()
         key = safe_icao(icao)
@@ -663,7 +663,35 @@ class ControlSession:
         svg_path = (charts_root / f"{key}.svg").resolve()
         if not svg_path.is_relative_to(charts_root):
             return None
-        svg = svg_path.read_text(encoding="utf-8") if svg_path.exists() else render_taxi_svg(net)
+
+        # Path comes from the ATC engine (graph → canned fallback); UI only paints.
+        engine = p.atc_by_icao.get(key)
+        path: dict[str, Any]
+        if engine is not None:
+            path = engine.chart_taxi_path(world=p.world, callsign=self.callsign)
+        else:
+            active_fallback = str(net.get("active_runway") or "")
+            routes_fb = net.get("routes") or {}
+            path = {
+                "runway": active_fallback,
+                "node_path": [],
+                "taxiway_names": list(
+                    routes_fb.get(f"to_runway_{active_fallback}")
+                    or next(
+                        (v for k, v in routes_fb.items() if k.startswith("to_runway_")),
+                        [],
+                    )
+                ),
+                "hold_short_node": None,
+                "start_node": None,
+                "source": "canned",
+            }
+
+        if svg_path.exists():
+            svg = apply_path_highlight(svg_path.read_text(encoding="utf-8"), net, path)
+        else:
+            svg = render_taxi_svg(net, path=path)
+
         # Kneeboard publish is opt-in — avoid writing Saved Games on every chart GET
         paths: list = []
         if publish_kneeboard:
@@ -677,8 +705,12 @@ class ControlSession:
             for s in p.router.stations
             if (s.airport_icao or "") == key
         ]
-        active = net.get("active_runway")
+        active = path.get("runway") or net.get("active_runway")
         routes = net.get("routes") or {}
+        route_active = list(path.get("taxiway_names") or []) or (
+            routes.get(f"to_runway_{active}")
+            or next((v for k, v in routes.items() if k.startswith("to_runway_")), [])
+        )
         return {
             "icao": key,
             "name": net.get("name"),
@@ -690,8 +722,8 @@ class ControlSession:
             "frequencies": freqs,
             "svg": svg,
             "kneeboard_paths": [str(x) for x in paths],
-            "route_active": routes.get(f"to_runway_{active}")
-            or next((v for k, v in routes.items() if k.startswith("to_runway_")), []),
+            "route_active": route_active,
+            "path": path,
         }
 
     def _sortie_glance(self, p: Platform) -> dict[str, Any]:

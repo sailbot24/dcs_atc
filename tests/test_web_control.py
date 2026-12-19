@@ -69,6 +69,7 @@ def test_web_dashboard_and_radio():
     assert 'id="mapFreqList"' in r.text
     assert 'id="mapFreqClear"' in r.text
     assert "freq-rail" in r.text
+    # Freq rail is Map-only (inside map-body), not a persistent every-tab chrome.
     assert "Map only" in r.text
     assert "stays on every tab" not in r.text
     assert "Arm local ASR" not in r.text
@@ -81,6 +82,8 @@ def test_web_dashboard_and_radio():
     assert 'id="stripExpected"' in r.text
     assert "setPttPhase" in r.text
     assert "LISTENING" in r.text
+    assert 'id="chartPathMeta"' in r.text
+    assert 'id="chartFreqs"' in r.text
     assert "selectMapAirport" in r.text
     assert "maybeAutoSelectNearestAirport" in r.text
     assert "updatePositionDebug" in r.text
