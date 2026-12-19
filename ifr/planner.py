@@ -307,23 +307,53 @@ class IFREngine:
             flight_strip.bind_contact(world, station, dest_icao=dest)
             return msg
 
-        if facility == "DEPARTURE" or (
-            intent.name == IntentName.RADAR_CONTACT and facility not in {"APPROACH", "CENTER"}
-        ) or (soft_entry and facility == "DEPARTURE"):
+        strip = flight_strip.get_strip(world)
+        # Approach as departure substitute (no DEPARTURE in theater): outbound
+        # radar contact must not speak inbound "expect approach" phraseology.
+        outbound_approach = (
+            facility == "APPROACH"
+            and strip is not None
+            and strip.leg == "outbound"
+            and strip.origin_icao is not None
+            and intent.name
+            not in {IntentName.FIELD_IN_SIGHT, IntentName.REQUEST_LANDING}
+            and (
+                intent.name == IntentName.RADAR_CONTACT
+                or soft_entry
+                or intent.name
+                in {
+                    IntentName.ACCEPT_HANDOFF,
+                    IntentName.UNKNOWN,
+                    IntentName.READY,
+                    IntentName.CHECK_IN,
+                }
+            )
+        )
+
+        if (
+            facility == "DEPARTURE"
+            or outbound_approach
+            or (
+                intent.name == IntentName.RADAR_CONTACT
+                and facility not in {"APPROACH", "CENTER"}
+            )
+            or (soft_entry and facility == "DEPARTURE")
+        ):
             plan = pilot.plan
             if pilot.phase in {"filed", "cleared"}:
                 pilot.phase = "departed"
             alt = plan.altitude_ft if plan else None
+            from_fac = "APPROACH" if outbound_approach else "DEPARTURE"
             clr = Clearance(
                 kind="departure",
-                facility="DEPARTURE",
+                facility=from_fac,
                 callsign=cs,
                 altitude_ft=alt,
                 squawk=pilot.squawk,
             )
             pilot.phase = "departed"
             handoff_seq.set_control_lane(world, "civil")
-            world.add_clearance(unit_key, "DEPARTURE", "departure", clr.model_dump())
+            world.add_clearance(unit_key, from_fac, "departure", clr.model_dump())
             msg = message_from_clearance(
                 station.callsign, clr, expect_readback=False, style=pilot.style or style
             )
@@ -332,11 +362,11 @@ class IFREngine:
             nxt = self._next("DEPARTURE", origin=origin_icao, dest=dest)
             if nxt and nxt.facility == "CENTER":
                 handoff_seq.append_contact(
-                    msg, nxt, style=pilot.style or style, world=world, from_facility="DEPARTURE"
+                    msg, nxt, style=pilot.style or style, world=world, from_facility=from_fac
                 )
             elif nxt:
                 msg.text += handoff_seq.expect_suffix(nxt)
-                handoff_seq.arm_pending(world, nxt, from_facility="DEPARTURE")
+                handoff_seq.arm_pending(world, nxt, from_facility=from_fac)
             flight_strip.bind_contact(world, station, dest_icao=dest)
             return msg
 
@@ -345,6 +375,8 @@ class IFREngine:
         ):
             plan = pilot.plan
             dest = plan.dest if plan else (station.airport_icao or self.default_origin)
+            if strip is not None and strip.dest_icao and not plan:
+                dest = strip.dest_icao
             rw = self._runway(dest)
             style_dest = self._style_for(dest)
             clr = Clearance(

@@ -115,6 +115,11 @@ def _allowed_icao(strip: FlightStrip, facility: str) -> set[str]:
             allowed.add(origin)
         return allowed
     if fac == "APPROACH":
+        # Outbound Approach (departure substitute) serves origin; inbound serves dest.
+        if strip.leg == "outbound":
+            if origin:
+                allowed.add(origin)
+            return allowed
         if dest:
             allowed.add(dest)
         return allowed
@@ -168,11 +173,21 @@ def bind_contact(
             strip.leg = "tactical"
             handoff_seq.set_control_lane(world, "tactical")
     elif fac == "APPROACH" and icao:
-        strip.leg = "inbound"
-        if strip.dest_icao is None:
-            strip.dest_icao = icao
-        if strip.origin_icao is None:
-            strip.origin_icao = icao
+        # Keep outbound when Approach stands in for Departure after takeoff.
+        outbound_sub = strip.leg == "outbound" and strip.origin_icao is not None
+        if outbound_sub:
+            if dest_icao:
+                strip.dest_icao = _icao(dest_icao) or strip.dest_icao
+            elif strip.dest_icao is None:
+                strip.dest_icao = icao
+        else:
+            strip.leg = "inbound"
+            if strip.dest_icao is None:
+                strip.dest_icao = icao
+            if strip.origin_icao is None:
+                strip.origin_icao = icao
+            if dest_icao:
+                strip.dest_icao = _icao(dest_icao) or strip.dest_icao
     elif fac in {"CLEARANCE", "GROUND", "TOWER", "DEPARTURE"} and icao:
         if strip.origin_icao is None:
             strip.origin_icao = icao
