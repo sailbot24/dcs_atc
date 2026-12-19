@@ -426,6 +426,23 @@ class JTACEngine:
         )
 
     def _select_site(self, world: WorldState) -> ObserverSite | None:
+        # Prefer the site AWACS (or package export) already bound so terminal
+        # control does not silently re-pick a different observer/target pair.
+        bound = getattr(world, "active_cas_site", None)
+        if isinstance(bound, ObserverSite):
+            obs = world.tracks.get(bound.observer.id)
+            tgt = world.tracks.get(bound.target.id)
+            if obs is not None and tgt is not None:
+                brg = world.braa(obs.lat, obs.lon, tgt.lat, tgt.lon)
+                rng = float(brg["range_nm"])
+                if rng <= self.observer_radius_nm:
+                    return ObserverSite(
+                        observer=obs,
+                        target=tgt,
+                        range_nm=rng,
+                        bearing_deg=float(brg["bearing"]),
+                        hostile_count=int(getattr(bound, "hostile_count", 1) or 1),
+                    )
         return pick_observer_site(
             world,
             friendly_coalition=self.friendly_coalition,
