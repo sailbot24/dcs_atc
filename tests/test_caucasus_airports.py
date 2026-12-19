@@ -76,7 +76,7 @@ def test_frequency_ladder_matches_airspace():
         need = set(REQUIRED[space])
         if icao in CLASS_D_FULL:
             need |= {"CLEARANCE"}
-            # Batumi uses DEPARTURE; others use APPROACH (or both).
+            # Regional Class D: CLR plus APP and/or DEP (UGSB has both).
             assert "APPROACH" in have or "DEPARTURE" in have, icao
         assert need <= have, f"{icao} ({space}) missing {need - have}"
 
@@ -84,6 +84,17 @@ def test_frequency_ladder_matches_airspace():
             assert REQUIRED["class_c"] <= have, icao
         if space == "military":
             assert "CLEARANCE" not in have, f"military {icao} should not have clearance delivery"
+
+    # Batumi Approach is the real AIP APP freq (124.425); DCS ME only lists Tower.
+    assert "APPROACH" in by_icao["UGSB"]
+    assert "DEPARTURE" in by_icao["UGSB"]
+    ugsb_app = next(
+        s
+        for s in theater["frequencies"]["stations"]
+        if s.get("icao") == "UGSB" and str(s["facility"]).upper() == "APPROACH"
+    )
+    assert abs(float(ugsb_app["frequency_mhz"]) - 124.425) < 1e-6
+    assert ugsb_app["callsign"] == "Batumi Approach"
 
 
 def test_platform_builds_engines_for_all_airports():

@@ -497,7 +497,7 @@ def run_scenario(scenario: Scenario) -> ScenarioResult:
             result.legs.append(_pass("approach", "", t))
             pending = handoff_seq.get_pending(p.world)
         elif pending.facility == "TOWER":
-            # UGSB (and any field without APPROACH): RTB → Tower is correct.
+            # Theater with no APPROACH: RTB → Tower is correct (skip, not fail).
             result.legs.append(
                 _skip(
                     "approach",

@@ -189,6 +189,17 @@ def test_major_field_rtb_approach_land(icao: str):
     _rtb_to_land(icao)
 
 
+def test_ugsb_rtb_uses_approach_not_tower_skip():
+    """UGSB has a real Approach station — RTB must not fall through to Tower."""
+    p = Platform(kneeboard=False, callsign="Viper 11", aircraft_id="F-16C_50")
+    app = _approach_for(p, "UGSB")
+    assert app is not None
+    assert app.callsign == "Batumi Approach"
+    assert abs(float(app.frequency_mhz) - 124.425) < 1e-6
+    _rtb_to_land("UGSB")
+    # After park, strip dest stayed home; Approach was exercised inside helper.
+
+
 def test_rtb_recovery_follows_strip_origin_not_platform_default():
     """Hardcoded Platform recovery_icao=UGSB must not steal home from UGTB."""
     p = _rtb_to_land("UGTB")
