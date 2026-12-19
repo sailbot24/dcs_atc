@@ -80,6 +80,14 @@ def test_web_dashboard_and_radio():
     assert 'id="stripPhase"' in r.text
     assert 'id="stripClearance"' in r.text
     assert 'id="stripExpected"' in r.text
+    assert 'id="stationTuneList"' in r.text
+    assert "tuneActiveCom" in r.text
+    assert "click to tune active COM" in r.text
+    assert "Station list (reference)" not in r.text
+    # Diagnostics demoted to Settings (not a default Control column).
+    assert r.text.index('id="panel-settings"') < r.text.index('id="diagLog"')
+    assert r.text.index('id="panel-control"') < r.text.index('id="panel-settings"')
+    assert "File log for debug" in r.text
     assert "setPttPhase" in r.text
     assert "LISTENING" in r.text
     assert 'id="chartPathMeta"' in r.text
