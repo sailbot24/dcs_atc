@@ -652,6 +652,23 @@
     .live-pill.live { color: #7dffa0; border-color: #2a5a3a; }
     .live-pill.stale { color: #ffd166; border-color: #5a4a20; }
     .live-pill.idle { color: #666; border-color: #222; }
+    .tel-banner {
+      display: none;
+      margin: 0 0 0.85rem;
+      padding: 0.65rem 0.85rem;
+      border: 1px solid #5a4a20;
+      background: #1a1408;
+      color: #ffd166;
+      font: 600 12px/1.45 "IBM Plex Mono", monospace;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .tel-banner.show { display: block; }
+    .tel-banner b { color: #fff; }
+    #telStart.needs-listen {
+      outline: 1px solid #ffd166;
+      box-shadow: inset 0 0 0 1px #5a4a20;
+    }
     .leaflet-control-attribution {
       background: rgba(0,0,0,.75) !important;
       color: #666 !important;
@@ -713,6 +730,10 @@
 
 <section class="panel active" id="panel-control">
 <main class="wrap">
+  <div class="tel-banner" id="telBanner" role="status" aria-live="polite">
+    <b>No telemetry: Listen not started.</b>
+    Open Settings → Listen :19090 — without it the app has no Export position and will not invent an airport.
+  </div>
   <section class="col">
     <div class="sec">
       <div class="sec-h">Ownship / Session</div>
@@ -721,6 +742,13 @@
           <div class="muted">Detected module</div>
           <div id="moduleName">Waiting for jet…</div>
           <div class="muted" id="moduleMeta" style="margin-top:0.25rem">Telemetry feeds aircraft type</div>
+        </div>
+        <div class="module-card" id="posCard" style="margin-top:0.55rem">
+          <div class="muted">Position source</div>
+          <div id="posSourceLabel">NO FIX</div>
+          <div class="muted" id="posSourceMeta" style="margin-top:0.25rem;line-height:1.45">
+            Waiting for Export / Listen
+          </div>
         </div>
         <label>Callsign</label><input id="callsign" value="Colt 11" />
         <button class="pri" id="applyCfg">Commit callsign</button>
@@ -981,9 +1009,10 @@ let mapStream=null, basemapLayer=null, didAutoFitLive=false;
 let selectedMapAirport=null; // { icao, name }
 let airportSelectManual=false; // true after a click / chart pick; auto nearest must not override
 const QUICK = {
-  'GROUND': ['Batumi Ground, Colt 11, request taxi'],
-  'TOWER': ['Batumi Tower, Colt 11, ready for departure'],
-  'CLEARANCE': ['Batumi Clearance, Colt 11, request IFR to Kutaisi'],
+  // No hard-coded Batumi — use the tuned station callsign when known.
+  'GROUND': ['Ground, Colt 11, request taxi'],
+  'TOWER': ['Tower, Colt 11, ready for departure'],
+  'CLEARANCE': ['Clearance, Colt 11, request IFR'],
   'AWACS': ['Overlord, Colt 11, picture', 'Overlord, Colt 11, bogey dope'],
   'JTAC_TASKING': ['Facet, Colt 11, available for CAS'],
   'JTAC_TERMINAL': ['Pointer, Colt 11, IP inbound', 'Pointer, Colt 11, ready to copy',
@@ -1011,14 +1040,35 @@ function setTab(name){
   if(name==='charts'){
     const prefer = document.getElementById('chartAirport').value
       || mapData?.nearest_airport?.icao
+      || mapData?.position?.nearest_icao
       || selectedMapAirport?.icao
-      || 'UGSB';
-    // Keep auto-nearest free unless the pilot already picked a field.
-    loadChartsIndex().then(()=>selectChart(prefer, { auto: !airportSelectManual }));
+      || '';
+    // No hard Batumi default — empty until Export or a manual pick.
+    loadChartsIndex().then(()=>{
+      if (prefer) selectChart(prefer, { auto: !airportSelectManual });
+    });
   }
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setTab(t.dataset.tab));
 
+async function ensureTelemetryListening(){
+  // Web process normally auto-starts Listen; if mode is still idle (bind failed
+  // or non-web entry), arm it from the browser once.
+  if (state && state.telemetry_mode && state.telemetry_mode !== 'idle') return;
+  try {
+    const st = await j('/api/telemetry/start',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({port:19090})
+    });
+    applyState(st);
+    await refreshMap();
+  } catch (e) {
+    console.error(e);
+    const telStatus = document.getElementById('telStatus');
+    if (telStatus) telStatus.textContent = `Listen failed: ${e.message || e}`;
+  }
+}
 async function boot(){
   const [a,p,s,st,mp] = await Promise.all([
     j('/api/aircraft'), j('/api/packages'), j('/api/stations'), j('/api/state'), j('/api/map')
@@ -1027,10 +1077,12 @@ async function boot(){
   mapData=mp;
   renderMapLegend();
   renderJets(); renderPackages(); renderStations(); renderMapFrequencies(); applyState(st);
+  updatePositionDebug(st.position || mp.position);
   const jet = aircraft.find(x=>x.id===st.aircraft.id) || aircraft[0];
   if(jet) selectJet(jet.id, false);
   document.getElementById('mapTitle').textContent = (mp.map?.name || mp.theater || 'AO').toUpperCase();
   loadChartsIndex().catch(()=>{});
+  await ensureTelemetryListening();
 }
 
 let chartsIndex=[];
@@ -1172,9 +1224,59 @@ function clearMapAirport(){
 }
 function maybeAutoSelectNearestAirport(mp){
   const na = mp?.nearest_airport;
-  if (!na || !na.icao || airportSelectManual) return;
+  if (airportSelectManual) return;
+  if (!na || !na.icao) {
+    if (selectedMapAirport) {
+      selectedMapAirport = null;
+      renderMapFrequencies();
+      if (mapReady) drawMapOverlays();
+    }
+    return;
+  }
   if (selectedMapAirport && selectedMapAirport.icao === na.icao) return;
   selectMapAirport(na.icao, na.name || na.icao, { auto: true, redraw: mapReady });
+}
+function updatePositionDebug(pos){
+  const label = document.getElementById('posSourceLabel');
+  const meta = document.getElementById('posSourceMeta');
+  if (!label || !meta) return;
+  const p = pos || {};
+  label.textContent = p.label || String(p.source || 'NO FIX').toUpperCase();
+  const bits = [];
+  if (p.hint) bits.push(p.hint);
+  if (p.nearest_icao) {
+    bits.push(`${p.nearest_icao}${p.nearest_name ? ' · ' + p.nearest_name : ''}`);
+    if (p.nearest_range_nm != null) bits.push(`${Number(p.nearest_range_nm).toFixed(2)} nm`);
+  }
+  if (p.lat != null && p.lon != null) {
+    bits.push(`${Number(p.lat).toFixed(4)}, ${Number(p.lon).toFixed(4)}`);
+  }
+  if (p.ownship_age_s != null) bits.push(`pos age ${Math.round(p.ownship_age_s)}s`);
+  if (p.frame_age_s != null) bits.push(`frame ${Math.round(p.frame_age_s)}s`);
+  if (p.bridge_version) bits.push(`bridge ${p.bridge_version}`);
+  meta.textContent = bits.length ? bits.join(' · ') : 'No lat/lon from Export yet';
+  updateTelemetryBanner(p);
+}
+function updateTelemetryBanner(pos){
+  const banner = document.getElementById('telBanner');
+  const startBtn = document.getElementById('telStart');
+  const telStatus = document.getElementById('telStatus');
+  const src = (pos && pos.source) || (state && state.position && state.position.source) || 'idle';
+  const mode = (pos && pos.telemetry_mode) || (state && state.telemetry_mode) || 'idle';
+  const idle = src === 'idle' || mode === 'idle';
+  if (banner) {
+    banner.classList.toggle('show', idle);
+    if (idle) {
+      banner.innerHTML = `<b>No telemetry: Listen not started.</b> Open Settings → Listen :19090 — without it the app has no Export position and will not invent an airport.`;
+    }
+  }
+  if (startBtn) startBtn.classList.toggle('needs-listen', idle);
+  if (telStatus) {
+    if (idle) telStatus.textContent = 'IDLE · Listen not started · no Export position';
+    else if (src === 'none') telStatus.textContent = 'LISTENING :19090 · waiting for Export frames';
+    else if (src === 'export' || src === 'human_unit') telStatus.textContent = `LISTENING · ${pos.label || src}`;
+    else if (src === 'held_stale') telStatus.textContent = 'LISTENING · held position aged out';
+  }
 }
 function renderMapFrequencies(){
   const box = document.getElementById('mapFreqList');
@@ -1325,6 +1427,7 @@ function applyState(st){
     document.getElementById('voiceBox').textContent =
       `MODE  ${st.voice.mode.toUpperCase()}\nASR   ${st.voice.asr_backend}\nTTS   ${st.voice.tts_backend}\nNLU   ${st.voice.nlu}\nNOTE  ${st.voice.web_note}`;
   }
+  if (st.position) updatePositionDebug(st.position);
   updateComUi(st);
   const opts=[...document.getElementById('freq').options];
   let best=opts[0];
@@ -1555,20 +1658,31 @@ function updateLivePill(){
   const live = mapData?.live || {};
   const hasOwn = !!(mapData?.ownship && (Math.abs(mapData.ownship.lat)>0.01 || Math.abs(mapData.ownship.lon)>0.01));
   pill.classList.remove('live','stale','idle');
+  const posSrc = live.position_source || mapData?.position?.source || 'none';
+  const near = mapData?.nearest_airport?.icao || mapData?.position?.nearest_icao;
   if (live.fresh) {
     pill.classList.add('live');
     pill.textContent = `LIVE · T+${Math.round(live.model_time||0)}s · ${live.track_count||0} TRK` +
-      (hasOwn ? ` · ${mapData.ownship.callsign}` : ' · NO OWNSHIP');
+      (hasOwn ? ` · ${mapData.ownship.callsign}` : ' · NO OWNSHIP') +
+      (near ? ` · ${near}` : '') +
+      ` · ${String(posSrc).toUpperCase()}`;
   } else if (live.telemetry_mode === 'listening' || (live.age_s != null && live.age_s < 30)) {
     pill.classList.add('stale');
-    const age = live.age_s != null ? `${Math.round(live.age_s)}s` : '—';
-    pill.textContent = `STALE · ${age}` + (hasOwn ? ` · ${mapData.ownship.callsign}` : ' · NO OWNSHIP');
+    const age = live.ownship_age_s != null ? `${Math.round(live.ownship_age_s)}s pos` :
+      (live.age_s != null ? `${Math.round(live.age_s)}s` : '—');
+    pill.textContent = `STALE · ${age}` + (hasOwn ? ` · ${mapData.ownship.callsign}` : ' · NO OWNSHIP') +
+      (near ? ` · ${near}` : '') +
+      ` · ${String(posSrc).toUpperCase()}`;
   } else if (live.telemetry_mode === 'listening') {
     pill.classList.add('stale');
-    pill.textContent = 'LISTEN · waiting for DCS';
+    pill.textContent = 'LISTEN · waiting for DCS · ' + String(posSrc).toUpperCase();
   } else {
     pill.classList.add('idle');
-    pill.textContent = `IDLE · ${live.telemetry_mode||'idle'}` + (hasOwn ? ` · ${mapData.ownship.callsign}` : '');
+    const idleMsg = (posSrc === 'idle' || live.telemetry_mode === 'idle')
+      ? 'IDLE · Listen not started'
+      : `IDLE · ${live.telemetry_mode||'idle'}`;
+    pill.textContent = idleMsg + (hasOwn ? ` · ${mapData.ownship.callsign}` : '') +
+      (near ? ` · ${near}` : '');
   }
 }
 function liveBounds(){
@@ -1589,6 +1703,7 @@ function fitLive(){
 function applyMapPayload(mp){
   mapData = mp;
   maybeAutoSelectNearestAirport(mp);
+  updatePositionDebug(mp?.position);
   updateLivePill();
   if (mapReady) drawMapOverlays();
   const hasPic = mp?.mission?.has_picture || mp?.ownship || (mp?.tracks||[]).length;

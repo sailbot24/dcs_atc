@@ -194,10 +194,13 @@ class ControlSession:
             station = p.router.station_for_freq(freq)
             own = p.world.ownship
             age_s = (time.time() - p.world.updated_at) if p.world.updated_at else None
+            own_age_s = (
+                (time.time() - p.world.ownship_updated_at) if p.world.ownship_updated_at else None
+            )
             own_stale_hidden = bool(
                 own is not None
                 and self.telemetry_mode == "listening"
-                and (age_s is None or age_s >= _OWNSHIP_STALE_HIDE_S)
+                and (own_age_s is None or own_age_s >= _OWNSHIP_STALE_HIDE_S)
             )
             own_for_ui = None if own_stale_hidden else own
             kb_paths = [str(x) for x in (p.kneeboard.last_paths or [])]
@@ -252,6 +255,15 @@ class ControlSession:
                     "radio1_mhz": own_for_ui.radio1_mhz,
                     "radio2_mhz": own_for_ui.radio2_mhz,
                 },
+                "position": self._position_debug(
+                    p,
+                    own_for_ui=own_for_ui,
+                    own_held=own,
+                    own_stale_hidden=own_stale_hidden,
+                    frame_age_s=age_s,
+                    own_age_s=own_age_s,
+                    telemetry_mode=self.telemetry_mode,
+                ),
                 "tracks": len(p.world.tracks),
                 "voice": {
                     "mode": "ptt+text",
@@ -277,18 +289,21 @@ class ControlSession:
             packages = load_packages(self.theater)
             own = p.world.ownship
             age_s = (time.time() - p.world.updated_at) if p.world.updated_at else None
+            own_age_s = (
+                (time.time() - p.world.ownship_updated_at) if p.world.ownship_updated_at else None
+            )
             fresh = bool(
                 p.world.updated_at
                 and age_s is not None
                 and age_s < 2.5
                 and self.telemetry_mode == "listening"
             )
-            # Listening without a recent Export fix: hide the last lat/lon so the UI
-            # cannot keep drawing a previous field (or a pre-telemetry placeholder).
+            # Hide when the *position* is old — frame age alone is wrong because
+            # radio/weather ticks refresh updated_at without a new lat/lon.
             own_stale_hidden = bool(
                 own is not None
                 and self.telemetry_mode == "listening"
-                and (age_s is None or age_s >= _OWNSHIP_STALE_HIDE_S)
+                and (own_age_s is None or own_age_s >= _OWNSHIP_STALE_HIDE_S)
             )
             own_for_map = None if own_stale_hidden else own
             airport_rows = [
@@ -387,6 +402,16 @@ class ControlSession:
                     "on_ground": own_for_map.on_ground,
                 },
                 "nearest_airport": near,
+                "position": self._position_debug(
+                    p,
+                    own_for_ui=own_for_map,
+                    own_held=own,
+                    own_stale_hidden=own_stale_hidden,
+                    frame_age_s=age_s,
+                    own_age_s=own_age_s,
+                    nearest=near,
+                    telemetry_mode=self.telemetry_mode,
+                ),
                 "tracks": tracks,
                 "waypoints": list(self.last_waypoints),
                 "package_meta": dict(self.last_package_meta),
@@ -424,13 +449,86 @@ class ControlSession:
                     "model_time": p.world.model_time,
                     "updated_at": p.world.updated_at,
                     "age_s": age_s,
+                    "ownship_age_s": own_age_s,
                     "fresh": fresh,
                     "ownship_stale_hidden": own_stale_hidden,
+                    "position_source": (
+                        "held_stale"
+                        if own_stale_hidden
+                        else (
+                            p.world.ownship_source
+                            if own_for_map
+                            else ("idle" if self.telemetry_mode == "idle" else "none")
+                        )
+                    ),
                     "track_count": len(tracks),
                     "airdrome_count": len(p.world.airdromes or []),
                     "mission_name": p.world.mission_name or p.mission_name,
                 },
             }
+
+    @staticmethod
+    def _position_debug(
+        p: Platform,
+        *,
+        own_for_ui: Any,
+        own_held: Any,
+        own_stale_hidden: bool,
+        frame_age_s: float | None,
+        own_age_s: float | None,
+        nearest: dict[str, Any] | None = None,
+        telemetry_mode: str = "idle",
+    ) -> dict[str, Any]:
+        """Where the drawn jet lat/lon came from — for the Control/Map debug strip."""
+        mode = (telemetry_mode or "idle").lower()
+        if own_stale_hidden and own_held is not None:
+            source = "held_stale"
+            ref = own_held
+        elif own_for_ui is not None:
+            source = p.world.ownship_source or "export"
+            ref = own_for_ui
+        elif mode == "idle":
+            # Not listening — there is no Export path. Never imply a home field.
+            source = "idle"
+            ref = None
+        else:
+            source = "none"
+            ref = None
+        near = nearest
+        if near is None and ref is not None:
+            near = nearest_airport(
+                ref.lat,
+                ref.lon,
+                p.theater["airports"]["airports"],
+            )
+        return {
+            "source": source,
+            "label": {
+                "idle": "NO TELEMETRY · Listen not started",
+                "none": "NO FIX · Listen on · waiting for Export",
+                "export": "LIVE EXPORT",
+                "human_unit": "HUMAN UNIT (Export self-data missing)",
+                "held_stale": "HELD STALE · last fix aged out",
+            }.get(source, source),
+            "telemetry_mode": mode,
+            "lat": None if ref is None else ref.lat,
+            "lon": None if ref is None else ref.lon,
+            "frame_age_s": frame_age_s,
+            "ownship_age_s": own_age_s,
+            "nearest_icao": None if not near else near.get("icao"),
+            "nearest_name": None if not near else near.get("name"),
+            "nearest_range_nm": None if not near else near.get("range_nm"),
+            "bridge_version": BRIDGE_VERSION,
+            "hint": (
+                "Click Listen :19090 under Settings (web auto-starts it; if this stays Idle, UDP bind failed)."
+                if source == "idle"
+                else (
+                    "Sit in the jet with Export bridge loaded; DCS must be running the mission."
+                    if source == "none"
+                    else None
+                )
+            ),
+        }
 
     def configure(self, req: dict[str, Any]) -> dict[str, Any]:
         with self.lock:
@@ -890,10 +988,13 @@ class ControlSession:
                         None if o is None else o.radio2_mhz,
                     )
 
+            # Drop any Replay-sample / previous-sortie lat/lon so Batumi cannot
+            # keep looking live while new Export frames only carry radios.
+            p.world.clear_ownship_position()
             self.ingest = TelemetryIngest(port=listen_port, on_frame=_on_frame)
             self.ingest.start()
             self.telemetry_mode = "listening"
-            self._log("telemetry", f"Listening UDP :{listen_port}")
+            self._log("telemetry", f"Listening UDP :{listen_port} · cleared held ownship")
             return self.snapshot()
 
     def stop_telemetry(self) -> dict[str, Any]:

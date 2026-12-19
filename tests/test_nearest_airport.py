@@ -76,7 +76,7 @@ def test_set_tuned_freq_does_not_plant_batumi_ownship():
 def _reset_session_picture() -> None:
     """SESSION is process-global across tests — drop leftover Export picture."""
     p = SESSION._ensure_platform()
-    p.world.ownship = None
+    p.world.clear_ownship_position()
     p.world.tracks.clear()
     p.world.airdromes = []
     p.world.updated_at = 0.0
@@ -130,16 +130,19 @@ def test_map_hides_stale_ownship_while_listening():
     _reset_session_picture()
     p = SESSION._ensure_platform()
     p.ingest_frame(_ugtB_frame())
-    # Age the last Export fix past the hide threshold while Listen is armed.
-    p.world.updated_at = time.time() - (_OWNSHIP_STALE_HIDE_S + 5.0)
+    # Age the *position* past the hide threshold while Listen is armed.
+    # Frame updated_at can stay fresh (radio ticks) — that used to keep Batumi LIVE.
+    p.world.ownship_updated_at = time.time() - (_OWNSHIP_STALE_HIDE_S + 5.0)
+    p.world.updated_at = time.time()
     SESSION.telemetry_mode = "listening"
 
     mp = client.get("/api/map").json()
     assert mp["ownship"] is None
     assert mp["nearest_airport"] is None
-    assert mp["live"]["fresh"] is False
     assert mp["live"]["ownship_stale_hidden"] is True
     assert mp["live"]["telemetry_mode"] == "listening"
+    assert mp["position"]["source"] == "held_stale"
 
     st = client.get("/api/state").json()
     assert st["ownship"] is None
+    assert st["position"]["source"] == "held_stale"
