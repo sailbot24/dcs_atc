@@ -17,8 +17,8 @@
       "{callsign}, {facility}, roger, contact {next}."
     ],
     "task_rtb": [
-      "{callsign}, {facility}, advise bingo. Recommend RTB, fuel state low.",
-      "{callsign}, {facility}, fuel critical for tasking, RTB."
+      "{callsign}, {facility}, advise bingo. Recommend RTB, fuel state low. Switch {next} {freq:.3f}.",
+      "{callsign}, {facility}, fuel critical for tasking, RTB. Switch {next} {freq:.3f}."
     ],
     "picture": [
       "{callsign}, {facility}, {picture_text}"

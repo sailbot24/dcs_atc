@@ -210,28 +210,42 @@ class AWACSEngine:
         if task.kind == "rtb":
             fallback = f"{cs}, {station.callsign}, advise bingo. Recommend RTB, fuel state low."
             dest = self._recovery_dest(world, task)
+            if dest and world is not None:
+                strip = flight_strip.get_strip(world) or flight_strip.FlightStrip()
+                strip.dest_icao = dest
+                if strip.origin_icao is None:
+                    strip.origin_icao = dest
+                flight_strip.set_strip(world, strip)
             recovery = handoff_seq.next_after(
                 "AWACS",
                 self.stations,
                 context="rtb",
                 dest_icao=dest,
             )
+            slots: dict[str, Any] = {
+                "template_facility": "AWACS",
+                "recovery_icao": dest or "",
+            }
+            must_include: list[str] = []
             if recovery:
-                fallback = fallback.rstrip(".") + handoff_seq.contact_suffix(
-                    recovery, style="military"
-                )
+                suffix = handoff_seq.contact_suffix(recovery, style="military")
+                fallback = fallback.rstrip(".") + "." + suffix
                 handoff_seq.arm_pending(world, recovery, from_facility="AWACS")
+                slots["next"] = recovery.callsign
+                slots["freq"] = float(recovery.frequency_mhz)
+                must_include = [
+                    recovery.callsign,
+                    f"{float(recovery.frequency_mhz):.3f}",
+                ]
             facts = RadioFacts(
                 facility=station.callsign,
                 callsign=cs,
                 intent="task_rtb",
                 style="mil_us",
-                template_key="task_rtb",
+                template_key="task_rtb" if recovery else None,
                 fallback_text=fallback,
-                slots={
-                    "template_facility": "AWACS",
-                    "recovery_icao": dest or "",
-                },
+                slots=slots,
+                must_include=must_include,
                 allowed_brevity=["BINGO", "RTB"],
             )
             return RadioMessage(
