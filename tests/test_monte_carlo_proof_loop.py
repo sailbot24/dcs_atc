@@ -30,6 +30,22 @@ def test_proof_loop_smoke_per_major(icao: str, task: str):
     )
 
 
+def test_ugsb_approach_leg_passes_not_skipped():
+    """UGSB now has Batumi Approach — RTB→APP→land must not skip Approach."""
+    sc = Scenario(
+        seed=0,
+        icao="UGSB",
+        callsign="Viper 11",
+        aircraft_id="F-16C_50",
+        task="cap",
+        flip_runway=False,
+    )
+    res = run_scenario(sc)
+    approach = res.leg_map()["approach"]
+    assert approach.status == "pass", (approach.detail, approach.text[:120])
+    assert "Batumi Approach" in approach.text or "approach" in approach.text.lower()
+
+
 def test_proof_loop_runway_flip_ugtB():
     sc = Scenario(
         seed=1,
@@ -51,9 +67,11 @@ def test_monte_carlo_batch_pass_rate():
     _results, summary = run_monte_carlo(n=32, seed=42)
     assert summary.n_scenarios == 32
     assert summary.n_passed == 32, summary.format_report()
-    # Approach may skip at UGSB (no APP station); JTAC always skip/stub.
+    # Approach passes when theater has APP (incl. UGSB); skip only if absent.
+    # JTAC nine-line is stubbed here (skip, not fail).
     assert summary.per_leg["jtac"]["fail"] == 0
     assert summary.per_leg["approach"]["fail"] == 0
+    assert summary.per_leg["approach"]["skip"] == 0  # majors all have APP now
     assert summary.per_leg["rtb"]["fail"] == 0
     assert summary.per_leg["land"]["fail"] == 0
 

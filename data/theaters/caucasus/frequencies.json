@@ -5,6 +5,7 @@
     {"icao": "UGSB", "facility": "TOWER", "callsign": "Batumi Tower", "frequency_mhz": 131.000, "agency": "atc"},
     {"icao": "UGSB", "facility": "CLEARANCE", "callsign": "Batumi Clearance", "frequency_mhz": 129.750, "agency": "ifr"},
     {"icao": "UGSB", "facility": "DEPARTURE", "callsign": "Batumi Departure", "frequency_mhz": 128.500, "agency": "ifr"},
+    {"icao": "UGSB", "facility": "APPROACH", "callsign": "Batumi Approach", "frequency_mhz": 124.425, "agency": "ifr"},
 
     {"icao": "UGKO", "facility": "ATIS", "callsign": "Kutaisi Information", "frequency_mhz": 134.400, "agency": "atc"},
     {"icao": "UGKO", "facility": "GROUND", "callsign": "Kutaisi Ground", "frequency_mhz": 129.000, "agency": "atc"},
