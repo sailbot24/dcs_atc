@@ -7,10 +7,22 @@ import pytest
 from tests.harness.proof_loop import (
     MAJOR_ICAOS,
     Scenario,
+    _mentions_runway,
     generate_scenarios,
     run_monte_carlo,
     run_scenario,
 )
+
+
+def test_mentions_runway_rejects_freq_substring():
+    """UGSB Tower 131.000 must not satisfy an expected runway 31 token."""
+    taxi = (
+        "Colt 11, Batumi Ground, taxi via Bravo, Charlie, hold short runway 13. "
+        "Contact Batumi Tower 131.000 when ready."
+    )
+    assert _mentions_runway(taxi, "13")
+    assert not _mentions_runway(taxi, "31")
+    assert _mentions_runway("hold short runway 31L", "31L")
 
 
 @pytest.mark.parametrize("icao", MAJOR_ICAOS)
@@ -46,10 +58,21 @@ def test_ugsb_approach_leg_passes_not_skipped():
     assert "Batumi Approach" in approach.text or "approach" in approach.text.lower()
 
 
-def test_proof_loop_runway_flip_ugtB():
+@pytest.mark.parametrize("icao", MAJOR_ICAOS)
+def test_proof_loop_runway_flip_keeps_reciprocal(icao: str):
+    """Flip must align ATIS wind so #34 sync_runway_from_weather keeps recip.
+
+    Naive ``rw in text`` false-passes UGSB (\"31\" ⊂ Tower 131.000) when wind
+    snaps the active runway back — require an explicit runway token.
+    """
+    from tests.harness.proof_loop import _RECIPROCAL, _mentions_runway
+
+    # Default ATIS runway → reciprocal after flip (majors seed 13/13R/07/06).
+    defaults = {"UGTB": "13R", "UGSB": "13", "UGKO": "07", "URSS": "06"}
+    expected = _RECIPROCAL[icao][defaults[icao]]
     sc = Scenario(
         seed=1,
-        icao="UGTB",
+        icao=icao,
         callsign="Hawk 11",
         aircraft_id="F-16C_50",
         task="cap",
@@ -57,8 +80,8 @@ def test_proof_loop_runway_flip_ugtB():
     )
     res = run_scenario(sc)
     ground = res.leg_map()["ground"]
-    assert ground.status == "pass"
-    assert "31L" in ground.text or "31" in ground.text
+    assert ground.status == "pass", (ground.detail, ground.text[:140])
+    assert _mentions_runway(ground.text, expected), ground.text[:140]
     assert res.passed
 
 

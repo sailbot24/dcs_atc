@@ -197,6 +197,15 @@ def _unable(text: str) -> bool:
     return "unable" in text.lower()
 
 
+def _mentions_runway(text: str, runway: str) -> bool:
+    """True when clearance names the runway (not a substring of e.g. 131.000)."""
+    rw = (runway or "").strip().lower()
+    if not rw:
+        return False
+    t = text.lower()
+    return f"runway {rw}" in t or f"rw {rw}" in t
+
+
 def _inject_task_picture(p: Platform, scenario: Scenario, eng) -> None:
     lat = float(eng.airport_lat or 41.6)
     lon = float(eng.airport_lon or 41.6)
@@ -441,7 +450,7 @@ def run_scenario(scenario: Scenario) -> ScenarioResult:
         if _unable(t) or "hold short" not in t.lower():
             result.legs.append(_fail("ground", "taxi/hold-short missing", t))
             return result
-        if rw.lower() not in t.lower() and rw not in t:
+        if not _mentions_runway(t, rw):
             result.legs.append(_fail("ground", f"runway {rw} missing from taxi", t))
             return result
         result.legs.append(_pass("ground", f"rw={rw}", t))
