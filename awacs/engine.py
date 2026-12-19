@@ -209,11 +209,12 @@ class AWACSEngine:
             )
         if task.kind == "rtb":
             fallback = f"{cs}, {station.callsign}, advise bingo. Recommend RTB, fuel state low."
+            dest = self._recovery_dest(world, task)
             recovery = handoff_seq.next_after(
                 "AWACS",
                 self.stations,
                 context="rtb",
-                dest_icao=self.recovery_icao or (task.detail or {}).get("recovery_icao"),
+                dest_icao=dest,
             )
             if recovery:
                 fallback = fallback.rstrip(".") + handoff_seq.contact_suffix(
@@ -227,7 +228,10 @@ class AWACSEngine:
                 style="mil_us",
                 template_key="task_rtb",
                 fallback_text=fallback,
-                slots={"template_facility": "AWACS"},
+                slots={
+                    "template_facility": "AWACS",
+                    "recovery_icao": dest or "",
+                },
                 allowed_brevity=["BINGO", "RTB"],
             )
             return RadioMessage(
@@ -252,6 +256,25 @@ class AWACSEngine:
             text=fallback,
             facts=facts.model_dump(),
         )
+
+    def _recovery_dest(self, world: WorldState | None, task: Any) -> str | None:
+        """Home plate for RTB: task detail → strip origin → theater default.
+
+        Platform seeds ``recovery_icao`` to a theater default (often UGSB). After
+        Ground/Tower bind a strip, RTB must follow that origin — not Batumi —
+        or Approach/Tower handoff lands at the wrong field.
+        """
+        detail = (task.detail or {}) if task is not None else {}
+        stamped = detail.get("recovery_icao")
+        if stamped:
+            return str(stamped).upper()
+        if world is not None:
+            strip = flight_strip.get_strip(world)
+            if strip and strip.origin_icao:
+                return str(strip.origin_icao).upper()
+            if strip and strip.dest_icao:
+                return str(strip.dest_icao).upper()
+        return self.recovery_icao
 
     def _hostile_tracks(self, world: WorldState) -> list[Track]:
         out: list[Track] = []
