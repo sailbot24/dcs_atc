@@ -141,9 +141,13 @@
       text-transform: uppercase;
     }
     .settings-wrap {
-      max-width: 720px;
       padding: 0.85rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 0.65rem;
+      align-content: start;
     }
+    .settings-wrap .sec { margin-bottom: 0; }
     .settings-note {
       margin: 0.35rem 0 0;
       color: #666;
@@ -515,18 +519,32 @@
     .log-radio { color: var(--ok); }
     .log-kneeboard { color: var(--warn); }
     .log-system, .log-telemetry, .log-export { color: var(--muted); }
-    #reply, #nine, #voiceBox, #kbInfo, #telStatus, #exportStatus, #pkgNotes, #stationLabel {
+    #reply, #heard, #stripPhase, #stripClearance, #stripExpected,
+    #nine, #voiceBox, #kbInfo, #telStatus, #exportStatus, #pkgNotes, #stationLabel {
       font-family: "IBM Plex Mono", monospace;
       font-size: 11px;
       color: var(--ink);
       white-space: pre-wrap;
     }
-    #reply {
-      min-height: 3.5rem;
+    #reply, #heard {
+      min-height: 2.5rem;
       background: #000;
       border: 1px solid var(--line);
       padding: 0.45rem;
     }
+    #heard { color: #9bb0c8; }
+    .strip-card .strip-row { margin-top: 0.45rem; }
+    .strip-card .strip-row:first-child { margin-top: 0; }
+    .strip-card .strip-k {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.15rem;
+    }
+    .strip-card #stripPhase { color: var(--ok); text-transform: uppercase; letter-spacing: 0.06em; }
+    .strip-card #stripExpected { color: #8fbf8f; }
     #voiceBox {
       border: 1px solid var(--line);
       background: #000;
@@ -724,7 +742,7 @@
   </div>
   <div class="radio-live">
     <div id="radioSource">Waiting for jet radios</div>
-    <div class="ptt-meta" id="pttMeta">VOICE IDLE · Hold PTT or a COM bind (Settings)</div>
+    <div class="ptt-meta" id="pttMeta">IDLE · Hold PTT or a COM bind (Settings)</div>
   </div>
 </section>
 
@@ -761,6 +779,23 @@
       </div>
     </div>
     <div class="sec">
+      <div class="sec-h">Clearance / strip</div>
+      <div class="sec-b strip-card">
+        <div class="strip-row">
+          <div class="strip-k">Phase</div>
+          <div id="stripPhase">—</div>
+        </div>
+        <div class="strip-row">
+          <div class="strip-k">Last clearance</div>
+          <div id="stripClearance">—</div>
+        </div>
+        <div class="strip-row">
+          <div class="strip-k">Expected next</div>
+          <div id="stripExpected">—</div>
+        </div>
+      </div>
+    </div>
+    <div class="sec">
       <div class="sec-h">ATIS / tune</div>
       <div class="sec-b">
         <div id="atisStrip" hidden style="margin:0 0 0.55rem;padding:0.4rem 0.55rem;border:1px solid #2a3a2a;background:#0c140c;color:#8fbf8f;font-size:11px;letter-spacing:0.05em;text-transform:uppercase"></div>
@@ -779,6 +814,8 @@
         <textarea id="tx" placeholder="Pointer, Colt 11, IP inbound"></textarea>
         <div class="quick" id="quick"></div>
         <button class="pri" id="send">Transmit</button>
+        <label>Heard</label>
+        <div id="heard">—</div>
         <label>Last reply</label>
         <div id="reply">—</div>
       </div>
@@ -899,9 +936,7 @@
           <option value="faster-whisper">faster-whisper base.en (default)</option>
           <option value="moonshine-tiny">Moonshine Tiny ONNX</option>
         </select>
-        <label class="chk"><input id="asr" type="checkbox" /> Arm local ASR</label>
-        <label class="chk"><input id="tts" type="checkbox" /> Arm local TTS (Pocket)</label>
-        <p class="settings-note">PTT auto-arms ASR/TTS on first press (selected engine loads once and stays resident). Moonshine needs <code>uv sync --extra moonshine</code>. Text TX still available on Control.</p>
+        <p class="settings-note">First PTT arms ASR/TTS (selected engine loads once and stays resident). Status above is read-only. Moonshine needs <code>uv sync --extra moonshine</code>. Text TX still available on Control.</p>
       </div>
     </div>
     <div class="sec">
@@ -966,6 +1001,13 @@
   </div>
   <div class="map-body">
     <div id="leafletMap"></div>
+    <aside class="freq-rail map-freq-panel" aria-label="Airport frequencies">
+      <div class="map-freq-h">
+        <div>Frequencies <span id="mapFreqCount">click airport</span></div>
+        <button type="button" id="mapFreqClear" hidden>Clear</button>
+      </div>
+      <div id="mapFreqList"><div class="map-freq-hint">Map only — click an airport (or pick a Charts field, then return here) to list freqs and tune the active COM.</div></div>
+    </aside>
   </div>
 </section>
 
@@ -987,17 +1029,6 @@
     </aside>
   </div>
 </section>
-
-</div><!-- /.app-main -->
-
-<aside class="freq-rail map-freq-panel" aria-label="Airport frequencies">
-  <div class="map-freq-h">
-    <div>Frequencies <span id="mapFreqCount">click airport</span></div>
-    <button type="button" id="mapFreqClear" hidden>Clear</button>
-  </div>
-  <div id="mapFreqList"><div class="map-freq-hint">Open Map and click an airport, or pick a chart field — freqs stay here on every tab.</div></div>
-</aside>
-</div><!-- /.app-shell -->
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -1109,7 +1140,7 @@ async function selectChart(icao, opts={}){
     `RWY ${data.active_runway || '—'} via ${route}, hold short runway ${data.active_runway || '—'}`;
   document.getElementById('chartKneeboard').textContent =
     (data.kneeboard_paths||[]).slice(0,2).join('\n') || 'Kneeboard publish off / unavailable';
-  // Drive the global freq rail so freqs stay visible on every tab.
+  // Keep Map freq rail in sync when a Charts field is picked (rail itself is Map-only).
   const name = data.name || (chartsIndex.find(c => c.icao === icao)?.name) || icao;
   selectMapAirport(icao, name, { auto: !!opts.auto });
 }
@@ -1287,7 +1318,7 @@ function renderMapFrequencies(){
 
   if (!selectedMapAirport) {
     if (countEl) countEl.textContent = 'click airport';
-    box.innerHTML = `<div class="map-freq-hint">This rail stays on every tab. Open Map and click an airport, or pick a Charts field — then tune a freq into the active COM.</div>`;
+    box.innerHTML = `<div class="map-freq-hint">Map only — click an airport here, or pick a Charts field then return to Map, to list freqs and tune the active COM.</div>`;
     return;
   }
 
@@ -1414,19 +1445,80 @@ function armAtisImmediate(freq){
   atisImmediateOnce = true;
   atisImmediateFreq = Number.isFinite(Number(freq)) ? Number(freq) : null;
 }
+let durableHeard = null;
+let durableReply = null;
+let pttPhase = 'IDLE';
+
+function renderHeardReply(){
+  const heardEl = document.getElementById('heard');
+  const replyEl = document.getElementById('reply');
+  if (heardEl) heardEl.textContent = durableHeard || '—';
+  if (replyEl) replyEl.textContent = durableReply || '—';
+}
+function rememberRadioExchange({ transcript, reply, facility }={}){
+  if (transcript != null && String(transcript).trim()) {
+    durableHeard = String(transcript).trim();
+  }
+  if (reply != null && String(reply).trim()) {
+    const fac = facility ? `${facility}: ` : '';
+    durableReply = `${fac}${String(reply).trim()}`;
+  }
+  renderHeardReply();
+}
+function clearDurableRadio(){
+  durableHeard = null;
+  durableReply = null;
+  renderHeardReply();
+}
+function setPttPhase(phase, detail){
+  pttPhase = phase || 'IDLE';
+  const label = String(pttPhase).toUpperCase();
+  const extra = detail ? `\n${detail}` : '';
+  const cls = (pttPhase === 'REPLYING' || pttPhase === 'HEARD') ? 'rx'
+    : (pttPhase === 'IDLE' ? '' : 'tx');
+  const head = cls ? `<span class="${cls}">${label}</span>` : label;
+  setPttMeta(`${head}${extra}`);
+}
+function renderStripCard(st){
+  const phaseEl = document.getElementById('stripPhase');
+  const clrEl = document.getElementById('stripClearance');
+  const expEl = document.getElementById('stripExpected');
+  if (!phaseEl || !clrEl || !expEl) return;
+  const sortie = (st && st.sortie) || {};
+  const strip = sortie.flight_strip || null;
+  phaseEl.textContent = sortie.phase ? String(sortie.phase).replace(/_/g, ' ') : '—';
+  const clr = sortie.last_clearance;
+  if (clr && (clr.text || clr.kind)) {
+    clrEl.textContent = clr.text || `${clr.kind}${clr.runway ? ' RWY ' + clr.runway : ''}`;
+  } else {
+    clrEl.textContent = '—';
+  }
+  if (strip && (strip.expected_facility || strip.expected_callsign || strip.expected_freq_mhz != null)) {
+    const bits = [];
+    if (strip.expected_callsign) bits.push(strip.expected_callsign);
+    else if (strip.expected_facility) bits.push(strip.expected_facility);
+    if (strip.expected_freq_mhz != null) bits.push(Number(strip.expected_freq_mhz).toFixed(3));
+    expEl.textContent = bits.join(' · ') || '—';
+  } else {
+    expEl.textContent = '—';
+  }
+}
 function applyState(st){
   state=st;
   document.getElementById('callsign').value=st.callsign;
   document.getElementById('profile').value=st.profile;
   document.getElementById('kneeboard').checked=!!st.kneeboard_enabled;
   if (st.voice) {
-    document.getElementById('asr').checked=!!st.voice.asr_enabled;
-    document.getElementById('tts').checked=!!st.voice.tts_enabled;
     const eng=document.getElementById('asrEngine');
     if (eng && st.voice.asr_engine) eng.value=st.voice.asr_engine;
+    const armed = (st.voice.asr_enabled || st.voice.tts_enabled)
+      ? `ARMED  ASR ${st.voice.asr_enabled ? 'on' : 'off'} · TTS ${st.voice.tts_enabled ? 'on' : 'off'}`
+      : 'STANDBY  first PTT arms ASR + TTS';
     document.getElementById('voiceBox').textContent =
-      `MODE  ${st.voice.mode.toUpperCase()}\nASR   ${st.voice.asr_backend}\nTTS   ${st.voice.tts_backend}\nNLU   ${st.voice.nlu}\nNOTE  ${st.voice.web_note}`;
+      `MODE  ${st.voice.mode.toUpperCase()}\nASR   ${st.voice.asr_backend}\nTTS   ${st.voice.tts_backend}\n${armed}\nNLU   ${st.voice.nlu}\nNOTE  ${st.voice.web_note}`;
   }
+  renderStripCard(st);
+  renderHeardReply();
   if (st.position) updatePositionDebug(st.position);
   updateComUi(st);
   const opts=[...document.getElementById('freq').options];
@@ -1475,22 +1567,27 @@ async function applyCfg(){
     kneeboard:document.getElementById('kneeboard').checked,
     aircraft:selectedJet?.id,
     active_radio: state?.active_radio || 1,
-    asr_enabled:document.getElementById('asr').checked,
-    tts_enabled:document.getElementById('tts').checked,
     asr_engine:document.getElementById('asrEngine').value,
   };
   applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
 }
+async function applyAsrEngine(){
+  const eng = document.getElementById('asrEngine');
+  if (!eng) return;
+  applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({asr_engine: eng.value})}));
+}
 async function sendTx(){
   const text=document.getElementById('tx').value.trim();
   if(!text) return;
-  setPttMeta(`<span class="tx">TX TEXT</span>\n${text}`);
+  setPttPhase('PROCESSING', text);
   const data=await j('/api/radio',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({text, freq_mhz:activeTxFreq()})});
-  document.getElementById('reply').textContent=data.reply;
+  rememberRadioExchange({ transcript: text, reply: data.reply, facility: data.facility });
   applyState(data.state);
-  setPttMeta(`<span class="rx">RX</span>\n${data.facility||'ATC'}: ${data.reply}`);
+  setPttPhase('HEARD', durableHeard || text);
   await playReplyAudio(data);
+  if (pttPhase === 'REPLYING' || pttPhase === 'HEARD') setPttPhase('IDLE', durableReply || data.reply);
   refreshMap();
 }
 function pkgBody(){
@@ -1917,7 +2014,7 @@ async function startPtt(radio){
       audio: { echoCancellation:true, noiseSuppression:true, channelCount:1 }
     });
   } catch (e) {
-    setPttMeta(`<span class="tx">MIC DENIED</span>\n${e.message}`);
+    setPttPhase('ERROR', e.message);
     pttTxRadio = null;
     return;
   }
@@ -1934,7 +2031,7 @@ async function startPtt(radio){
   pttActive = true;
   document.getElementById('ptt').classList.add('hot');
   document.getElementById('ptt').textContent = `TX COM${com}`;
-  setPttMeta(`<span class="tx">TRANSMITTING COM${com}</span>\nRelease to send.`);
+  setPttPhase('LISTENING', `COM${com} · release to send`);
 }
 async function stopPtt(){
   if (!pttActive) return;
@@ -1952,7 +2049,7 @@ async function stopPtt(){
   const merged = mergeChunks(chunks);
   const pcm16k = downsampleBuffer(merged, inRate, 16000);
   if (pcm16k.length < 16000 * 0.2) {
-    setPttMeta('VOICE IDLE\nClip too short — hold longer.');
+    setPttPhase('IDLE', 'Clip too short — hold longer.');
     pttTxRadio = null;
     return;
   }
@@ -1964,7 +2061,7 @@ async function sendPttAudio(pcm, radio){
   const btn = document.getElementById('ptt');
   btn.disabled = true;
   const com = radio === 2 ? 2 : 1;
-  setPttMeta(`<span class="tx">PROCESSING COM${com}</span>\nASR → ATC → TTS…`);
+  setPttPhase('PROCESSING', `COM${com} · ASR → ATC → TTS…`);
   try {
     const wav = encodeWav(pcm, 16000);
     const fd = new FormData();
@@ -1973,24 +2070,32 @@ async function sendPttAudio(pcm, radio){
     const r = await fetch('/api/radio/audio', { method:'POST', body: fd });
     const data = await r.json().catch(()=>({}));
     if (!r.ok) throw new Error(data.detail || r.statusText);
-    document.getElementById('reply').textContent = data.reply;
     document.getElementById('tx').value = data.transcript || '';
+    rememberRadioExchange({
+      transcript: data.transcript,
+      reply: data.reply,
+      facility: data.facility,
+    });
     applyState(data.state);
-    setPttMeta(
-      `<span class="tx">TX</span> ${data.transcript}\n` +
-      `<span class="rx">RX</span> ${data.reply}\n` +
-      `LAT ${Math.round(data.latency?.total_ms||0)} ms`
+    setPttPhase(
+      'HEARD',
+      `${data.transcript || '—'}\nLAT ${Math.round(data.latency?.total_ms||0)} ms`
     );
     await playReplyAudio(data);
+    if (pttPhase === 'REPLYING' || pttPhase === 'HEARD') {
+      setPttPhase('IDLE', durableReply || data.reply || '');
+    }
     refreshMap();
   } catch (e) {
-    setPttMeta(`<span class="tx">PTT FAIL</span>\n${e.message}`);
+    setPttPhase('ERROR', e.message);
   } finally {
     pttBusy = false;
     btn.disabled = false;
   }
 }
 async function playReplyAudio(data){
+  const detail = durableReply || data.reply || data.text || '';
+  setPttPhase('REPLYING', detail);
   if (data.audio_wav_b64) {
     const bin = atob(data.audio_wav_b64);
     const bytes = new Uint8Array(bin.length);
@@ -2025,7 +2130,11 @@ async function playReplyAudio(data){
     const u = new SpeechSynthesisUtterance(spoken);
     u.rate = 1.05; u.pitch = 0.9;
     speechSynthesis.cancel();
-    speechSynthesis.speak(u);
+    await new Promise(res => {
+      u.onend = res;
+      u.onerror = res;
+      speechSynthesis.speak(u);
+    });
   }
 }
 
@@ -2243,10 +2352,7 @@ async function playAtisBroadcast(){
     const data = await j(`/api/atis?freq_mhz=${encodeURIComponent(freq)}`);
     if (gen !== atisGen) return;
     if (!atisListenFreq || Math.abs(Number(atisListenFreq) - Number(freq)) > 0.001) return;
-    if (data.text) {
-      const replyEl = document.getElementById('reply');
-      if (replyEl) replyEl.textContent = data.text;
-    }
+    // ATIS must not clobber durable Heard / Last reply on Control.
     played = await playAtisPayload(data, gen);
   } catch (_) {
     /* leave strip; do not hammer /api/atis on failure */
@@ -2480,7 +2586,7 @@ pttEl.addEventListener('pointerleave', ()=>{ if (pttActive) stopPtt(); });
 pttEl.addEventListener('pointercancel', ()=>{ if (pttActive) stopPtt(); });
 window.addEventListener('keydown', e=>{
   if (bindListenMode === 'key') {
-    if (['Escape'].includes(e.code)) { cancelBindListen(); setPttMeta('VOICE IDLE\nBind cancelled.'); return; }
+    if (['Escape'].includes(e.code)) { cancelBindListen(); setPttPhase('IDLE', 'Bind cancelled.'); return; }
     if (e.repeat) return;
     e.preventDefault();
     const radio = bindListenRadio === 2 ? 2 : 1;
@@ -2528,7 +2634,7 @@ document.querySelectorAll('[data-bind-clear]').forEach(btn=>{
     cancelBindListen();
     pttBinds[radio] = defaultPttBind(radio);
     savePttBinds();
-    setPttMeta(`VOICE IDLE\nCOM${radio} PTT ${radio===1 ? 'reset to Space' : 'cleared'}.`);
+    setPttPhase('IDLE', `COM${radio} PTT ${radio===1 ? 'reset to Space' : 'cleared'}.`);
   };
 });
 window.addEventListener('gamepadconnected', e=>{
@@ -2552,13 +2658,15 @@ document.getElementById('resetSortie').onclick=async()=>{
   const st = await j('/api/reset',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({keep_picture:true, clear_log:true})});
   applyState(st);
-  document.getElementById('reply').textContent = '—';
+  clearDurableRadio();
   const nine = document.getElementById('nine');
   if (nine) nine.textContent = '—';
-  setPttMeta('SORTIE RESET\nATC / AWACS / JTAC history cleared');
+  setPttPhase('IDLE', 'ATC / AWACS / JTAC history cleared');
   refreshDiagLog().catch(()=>{});
   refreshMap();
 };
+const asrEngineEl = document.getElementById('asrEngine');
+if (asrEngineEl) asrEngineEl.onchange = () => applyAsrEngine().catch(console.error);
 document.getElementById('com1Btn').onclick=()=>setActiveRadio(1);
 document.getElementById('com2Btn').onclick=()=>setActiveRadio(2);
 document.getElementById('freq').addEventListener('change', async ()=>{
