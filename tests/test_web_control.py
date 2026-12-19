@@ -80,10 +80,17 @@ def test_web_dashboard_and_radio():
     assert 'id="stripPhase"' in r.text
     assert 'id="stripClearance"' in r.text
     assert 'id="stripExpected"' in r.text
+    assert 'id="tuneExpected"' in r.text
+    assert "Tune expected" in r.text
     assert 'id="stationTuneList"' in r.text
     assert "tuneActiveCom" in r.text
     assert "click to tune active COM" in r.text
     assert "Station list (reference)" not in r.text
+    # Charts fit remaining viewport height (Map-only freq rail); keep route sidebar.
+    assert "#chartSvgHost svg" in r.text
+    assert "max-height: 100%" in r.text
+    assert 'id="chartRoute"' in r.text
+    assert 'class="chart-side"' in r.text
     # Diagnostics demoted to Settings (not a default Control column).
     assert r.text.index('id="panel-settings"') < r.text.index('id="diagLog"')
     assert r.text.index('id="panel-control"') < r.text.index('id="panel-settings"')
@@ -217,6 +224,13 @@ def test_state_exposes_sortie_strip_after_ground():
     assert strip["expected_facility"] == "TOWER"
     assert strip["expected_callsign"] == "Batumi Tower"
     assert abs(float(strip["expected_freq_mhz"]) - 131.0) < 0.001
+    # UI "Tune expected" posts this strip freq via /api/configure (display/engine facts only).
+    tuned = client.post(
+        "/api/configure",
+        json={"freq_mhz": float(strip["expected_freq_mhz"]), "asr_enabled": False, "tts_enabled": False},
+    )
+    assert tuned.status_code == 200
+    assert abs(float(tuned.json()["freq_mhz"]) - 131.0) < 0.001
 
 
 def test_wav_roundtrip():
