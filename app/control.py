@@ -265,6 +265,7 @@ class ControlSession:
                     telemetry_mode=self.telemetry_mode,
                 ),
                 "tracks": len(p.world.tracks),
+                "sortie": self._sortie_glance(p),
                 "voice": {
                     "mode": "ptt+text",
                     "asr_enabled": self.asr_enabled,
@@ -273,7 +274,7 @@ class ControlSession:
                     "asr_backend": asr_backend_label(self.asr_engine, enabled=self.asr_enabled),
                     "tts_backend": "pocket-tts (local stream)" if self.tts_enabled else "silent/template",
                     "nlu": "constrained grammar (no LLM on hot path)",
-                    "web_note": "PTT binds live under Settings (COM1/COM2 key or HOTAS). Hold to TX on that radio; jet channels when telemetry is live. ATIS auto-plays while tuned. ASR engine loads on first PTT and stays resident.",
+                    "web_note": "PTT binds live under Settings (COM1/COM2 key or HOTAS). Hold to TX on that radio; jet channels when telemetry is live. ATIS auto-plays while tuned. First PTT arms ASR/TTS; engine stays resident.",
                 },
                 "log": [{"ts": e.ts, "kind": e.kind, "text": e.text} for e in self.log[-50:]],
             }
@@ -691,6 +692,58 @@ class ControlSession:
             "kneeboard_paths": [str(x) for x in paths],
             "route_active": routes.get(f"to_runway_{active}")
             or next((v for k, v in routes.items() if k.startswith("to_runway_")), []),
+        }
+
+    def _sortie_glance(self, p: Platform) -> dict[str, Any]:
+        """Read-only phase / last clearance / strip for the Control card.
+
+        Engines remain source of truth; UI only displays these fields.
+        """
+        from radio import strip as flight_strip
+        from radio.phraseology import speak_clearance
+
+        strip = flight_strip.get_strip(p.world)
+        cs = self.callsign
+        eng = None
+        if strip and strip.last_icao:
+            eng = p.atc_by_icao.get(strip.last_icao)
+        if eng is None:
+            for candidate in p.atc_by_icao.values():
+                if cs in candidate.states:
+                    eng = candidate
+                    break
+        if eng is None:
+            eng = p.atc
+
+        phase = None
+        last_clearance: dict[str, Any] | None = None
+        st = eng.states.get(cs) if eng else None
+        if st is not None:
+            phase = st.phase
+            if st.last_clearance is not None:
+                clr = st.last_clearance
+                fac_cs = clr.facility
+                icao = (strip.last_icao if strip else None) or getattr(eng, "airport_icao", None)
+                fac = (strip.last_facility if strip else None) or clr.facility
+                if icao and fac:
+                    for s in p.router.stations:
+                        if (
+                            s.facility.upper() == str(fac).upper()
+                            and (s.airport_icao or "").upper() == str(icao).upper()
+                        ):
+                            fac_cs = s.callsign
+                            break
+                last_clearance = {
+                    **clr.model_dump(),
+                    "text": speak_clearance(
+                        fac_cs, clr, style=getattr(eng, "style", "civilian")
+                    ),
+                }
+
+        return {
+            "phase": phase,
+            "last_clearance": last_clearance,
+            "flight_strip": strip.as_dict() if strip else None,
         }
 
     def _atis_station(self, freq_mhz: float, p: Platform | None = None) -> Station | None:

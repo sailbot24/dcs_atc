@@ -51,6 +51,10 @@ def test_web_dashboard_and_radio():
     body = st.json()
     assert "aircraft" in body
     assert "voice" in body
+    assert "sortie" in body
+    assert body["sortie"]["phase"] is None
+    assert body["sortie"]["last_clearance"] is None
+    assert body["sortie"]["flight_strip"] is None
     assert body["voice"]["mode"] == "ptt+text"
     assert body["voice"]["asr_engine"] == "faster-whisper"
 
@@ -65,8 +69,18 @@ def test_web_dashboard_and_radio():
     assert 'id="mapFreqList"' in r.text
     assert 'id="mapFreqClear"' in r.text
     assert "freq-rail" in r.text
-    assert "app-shell" in r.text
-    assert "stays on every tab" in r.text
+    assert "Map only" in r.text
+    assert "stays on every tab" not in r.text
+    assert "Arm local ASR" not in r.text
+    assert "Arm local TTS" not in r.text
+    assert 'id="asr"' not in r.text
+    assert 'id="tts"' not in r.text
+    assert 'id="heard"' in r.text
+    assert 'id="stripPhase"' in r.text
+    assert 'id="stripClearance"' in r.text
+    assert 'id="stripExpected"' in r.text
+    assert "setPttPhase" in r.text
+    assert "LISTENING" in r.text
     assert "selectMapAirport" in r.text
     assert "maybeAutoSelectNearestAirport" in r.text
     assert "updatePositionDebug" in r.text
@@ -162,6 +176,36 @@ def test_web_dashboard_and_radio():
     assert body["audio_wav_b64"]
     assert body.get("audio_sample_rate", 0) > 0
     assert body["state"]["voice"]["tts_enabled"] is True
+
+
+def test_state_exposes_sortie_strip_after_ground():
+    """Clearance/strip card reads phase + last clearance + expected next from engines."""
+    client = TestClient(app)
+    client.post(
+        "/api/configure",
+        json={"callsign": "Viper 11", "freq_mhz": 130.0, "asr_enabled": False, "tts_enabled": False},
+    )
+    client.post("/api/reset", json={"keep_picture": True, "clear_log": True})
+    tx = client.post(
+        "/api/radio",
+        json={"text": "Batumi Ground, Viper 11, request taxi", "freq_mhz": 130.0},
+    )
+    assert tx.status_code == 200
+    assert "taxi" in tx.json()["reply"].lower()
+
+    st = client.get("/api/state").json()
+    sortie = st["sortie"]
+    assert sortie["phase"] == "holding"
+    assert sortie["last_clearance"] is not None
+    assert sortie["last_clearance"]["kind"] == "taxi"
+    assert "taxi" in (sortie["last_clearance"].get("text") or "").lower()
+    strip = sortie["flight_strip"]
+    assert strip is not None
+    assert strip["origin_icao"] == "UGSB"
+    assert strip["last_facility"] == "GROUND"
+    assert strip["expected_facility"] == "TOWER"
+    assert strip["expected_callsign"] == "Batumi Tower"
+    assert abs(float(strip["expected_freq_mhz"]) - 131.0) < 0.001
 
 
 def test_wav_roundtrip():
