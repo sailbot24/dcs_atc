@@ -39,12 +39,14 @@
     {"icao": "UG24", "facility": "ATIS", "callsign": "Soganlug Information", "frequency_mhz": 139.825, "agency": "atc"},
     {"icao": "UG24", "facility": "GROUND", "callsign": "Soganlug Ground", "frequency_mhz": 138.700, "agency": "atc"},
     {"icao": "UG24", "facility": "TOWER", "callsign": "Soganlug Tower", "frequency_mhz": 139.200, "agency": "atc"},
+    {"icao": "UG24", "facility": "DEPARTURE", "callsign": "Soganlug Departure", "frequency_mhz": 140.250, "agency": "ifr"},
 
     {"icao": "UGSS", "facility": "ATIS", "callsign": "Sukhumi Information", "frequency_mhz": 129.825, "agency": "atc"},
     {"icao": "UGSS", "facility": "CLEARANCE", "callsign": "Sukhumi Clearance", "frequency_mhz": 126.750, "agency": "ifr"},
     {"icao": "UGSS", "facility": "GROUND", "callsign": "Sukhumi Ground", "frequency_mhz": 127.700, "agency": "atc"},
     {"icao": "UGSS", "facility": "TOWER", "callsign": "Sukhumi Tower", "frequency_mhz": 129.200, "agency": "atc"},
     {"icao": "UGSS", "facility": "APPROACH", "callsign": "Sukhumi Approach", "frequency_mhz": 130.700, "agency": "ifr"},
+    {"icao": "UGSS", "facility": "DEPARTURE", "callsign": "Sukhumi Departure", "frequency_mhz": 129.500, "agency": "ifr"},
 
     {"icao": "UG23", "facility": "ATIS", "callsign": "Gudauta Information", "frequency_mhz": 130.825, "agency": "atc"},
     {"icao": "UG23", "facility": "GROUND", "callsign": "Gudauta Ground", "frequency_mhz": 129.700, "agency": "atc"},
@@ -61,12 +63,14 @@
     {"icao": "URKG", "facility": "ATIS", "callsign": "Gelendzhik Information", "frequency_mhz": 126.825, "agency": "atc"},
     {"icao": "URKG", "facility": "GROUND", "callsign": "Gelendzhik Ground", "frequency_mhz": 125.700, "agency": "atc"},
     {"icao": "URKG", "facility": "TOWER", "callsign": "Gelendzhik Tower", "frequency_mhz": 126.000, "agency": "atc"},
+    {"icao": "URKG", "facility": "DEPARTURE", "callsign": "Gelendzhik Departure", "frequency_mhz": 124.500, "agency": "ifr"},
 
     {"icao": "URKA", "facility": "ATIS", "callsign": "Anapa Information", "frequency_mhz": 121.825, "agency": "atc"},
     {"icao": "URKA", "facility": "CLEARANCE", "callsign": "Anapa Clearance", "frequency_mhz": 119.750, "agency": "ifr"},
     {"icao": "URKA", "facility": "GROUND", "callsign": "Anapa Ground", "frequency_mhz": 120.700, "agency": "atc"},
     {"icao": "URKA", "facility": "TOWER", "callsign": "Anapa Tower", "frequency_mhz": 121.000, "agency": "atc"},
     {"icao": "URKA", "facility": "APPROACH", "callsign": "Anapa Approach", "frequency_mhz": 122.500, "agency": "ifr"},
+    {"icao": "URKA", "facility": "DEPARTURE", "callsign": "Anapa Departure", "frequency_mhz": 120.500, "agency": "ifr"},
 
     {"icao": "URKW", "facility": "ATIS", "callsign": "Krymsk Information", "frequency_mhz": 124.825, "agency": "atc"},
     {"icao": "URKW", "facility": "GROUND", "callsign": "Krymsk Ground", "frequency_mhz": 123.700, "agency": "atc"},
@@ -76,6 +80,7 @@
     {"icao": "URKN", "facility": "ATIS", "callsign": "Novorossiysk Information", "frequency_mhz": 123.825, "agency": "atc"},
     {"icao": "URKN", "facility": "GROUND", "callsign": "Novorossiysk Ground", "frequency_mhz": 122.700, "agency": "atc"},
     {"icao": "URKN", "facility": "TOWER", "callsign": "Novorossiysk Tower", "frequency_mhz": 123.000, "agency": "atc"},
+    {"icao": "URKN", "facility": "DEPARTURE", "callsign": "Novorossiysk Departure", "frequency_mhz": 122.250, "agency": "ifr"},
 
     {"icao": "URKL", "facility": "ATIS", "callsign": "Krasnodar Center Information", "frequency_mhz": 122.825, "agency": "atc"},
     {"icao": "URKL", "facility": "GROUND", "callsign": "Krasnodar Center Ground", "frequency_mhz": 121.700, "agency": "atc"},
@@ -106,12 +111,14 @@
     {"icao": "URMN", "facility": "GROUND", "callsign": "Nalchik Ground", "frequency_mhz": 135.700, "agency": "atc"},
     {"icao": "URMN", "facility": "TOWER", "callsign": "Nalchik Tower", "frequency_mhz": 136.200, "agency": "atc"},
     {"icao": "URMN", "facility": "APPROACH", "callsign": "Nalchik Approach", "frequency_mhz": 143.000, "agency": "ifr"},
+    {"icao": "URMN", "facility": "DEPARTURE", "callsign": "Nalchik Departure", "frequency_mhz": 134.500, "agency": "ifr"},
 
     {"icao": "URMO", "facility": "ATIS", "callsign": "Beslan Information", "frequency_mhz": 141.825, "agency": "atc"},
     {"icao": "URMO", "facility": "CLEARANCE", "callsign": "Beslan Clearance", "frequency_mhz": 139.750, "agency": "ifr"},
     {"icao": "URMO", "facility": "GROUND", "callsign": "Beslan Ground", "frequency_mhz": 140.700, "agency": "atc"},
     {"icao": "URMO", "facility": "TOWER", "callsign": "Beslan Tower", "frequency_mhz": 141.000, "agency": "atc"},
     {"icao": "URMO", "facility": "APPROACH", "callsign": "Beslan Approach", "frequency_mhz": 142.500, "agency": "ifr"},
+    {"icao": "URMO", "facility": "DEPARTURE", "callsign": "Beslan Departure", "frequency_mhz": 143.500, "agency": "ifr"},
 
     {"icao": "XRMF", "facility": "ATIS", "callsign": "Mozdok Information", "frequency_mhz": 137.825, "agency": "atc"},
     {"icao": "XRMF", "facility": "GROUND", "callsign": "Mozdok Ground", "frequency_mhz": 136.700, "agency": "atc"},
