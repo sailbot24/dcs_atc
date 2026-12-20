@@ -193,6 +193,11 @@ class WorldState:
         self.clearances: dict[str, ClearanceRecord] = {}
         self._unit_generation: dict[str, str] = {}
         self.updated_at: float = 0.0
+        # Separate from updated_at: radios/weather frames must not keep an old
+        # lat/lon looking "live" (sticky Batumi after Replay / previous sortie).
+        self.ownship_updated_at: float = 0.0
+        # export | human_unit — last source that wrote lat/lon.
+        self.ownship_source: str | None = None
         self.payload: dict[str, Any] = {}
         self.active_cas_site: Any = None
         # Soft civil|tactical lane for handoff suggestions; never gates TX.
@@ -202,6 +207,21 @@ class WorldState:
         self.pending_handoff: dict[str, Any] | None = None
         # Sortie ownership: origin/dest/leg/expected (see radio.strip).
         self.flight_strip: dict[str, Any] | None = None
+
+    @staticmethod
+    def _truthy_flag(value: Any) -> bool:
+        """DCS Flags may be bool true or integer 1."""
+        if value is True or value == 1:
+            return True
+        if isinstance(value, str) and value.strip().lower() in {"1", "true", "yes"}:
+            return True
+        return False
+
+    def clear_ownship_position(self) -> None:
+        """Drop the drawn fix without wiping radios/clearances."""
+        self.ownship = None
+        self.ownship_updated_at = 0.0
+        self.ownship_source = None
 
     def apply_frame(self, frame: TelemetryFrame) -> None:
         self.model_time = frame.model_time
@@ -220,15 +240,34 @@ class WorldState:
         self.updated_at = frame.received_at
 
         own_payload = frame.ownship
-        # Fallback: if Export self-data missing, use the human unit from the picture
-        if not own_payload:
-            for u in frame.units or []:
-                if u.get("human") and u.get("lat") is not None and u.get("lon") is not None:
-                    own_payload = dict(u)
-                    own_payload.setdefault("name", u.get("name") or "PLAYER")
-                    break
+        position_source: str | None = None
+        if own_payload and isinstance(own_payload, dict):
+            try:
+                lat0 = float(own_payload.get("lat") or 0.0)
+                lon0 = float(own_payload.get("lon") or 0.0)
+            except (TypeError, ValueError):
+                lat0, lon0 = 0.0, 0.0
+            if abs(lat0) > 0.01 or abs(lon0) > 0.01:
+                position_source = "export"
+            else:
+                own_payload = None
+        else:
+            own_payload = None
 
-        if own_payload:
+        # Fallback: if Export self-data missing, use the human unit from the picture
+        if own_payload is None:
+            for u in frame.units or []:
+                if not self._truthy_flag(u.get("human")):
+                    continue
+                if u.get("lat") is None or u.get("lon") is None:
+                    continue
+                own_payload = dict(u)
+                own_payload.setdefault("name", u.get("name") or "PLAYER")
+                position_source = "human_unit"
+                break
+
+        position_updated = False
+        if own_payload is not None:
             o = own_payload
             lat = float(o.get("lat") or 0.0)
             lon = float(o.get("lon") or 0.0)
@@ -257,6 +296,9 @@ class WorldState:
                     **fuel_fields,
                     **weap_fields,
                 )
+                self.ownship_updated_at = frame.received_at
+                self.ownship_source = position_source or "export"
+                position_updated = True
 
         new_tracks: dict[str, Track] = {}
         for u in frame.units:
@@ -273,7 +315,7 @@ class WorldState:
                 lon=float(u.get("lon") or 0.0),
                 alt_ft=alt_m * 3.28084,
                 heading_deg=float(u.get("heading_deg") or 0.0),
-                human=bool(u.get("human")),
+                human=self._truthy_flag(u.get("human")),
                 ai=bool(u.get("ai", True)),
                 kind=kind,
                 raw=u,
@@ -281,7 +323,7 @@ class WorldState:
         self.tracks = new_tracks
 
         # If still no ownship, synthesize from nearest human track already parsed
-        if self.ownship is None:
+        if not position_updated and self.ownship is None:
             for t in new_tracks.values():
                 if t.human and (abs(t.lat) > 0.01 or abs(t.lon) > 0.01):
                     r1, r2 = self._radio_pair(self.radios)
@@ -303,9 +345,12 @@ class WorldState:
                         **fuel_fields,
                         **weap_fields,
                     )
+                    self.ownship_updated_at = frame.received_at
+                    self.ownship_source = "human_unit"
+                    position_updated = True
                     break
         if self.ownship is not None:
-            # Refresh radios / fuel / weapons every frame
+            # Refresh radios / fuel / weapons every frame (does not refresh position age)
             r1, r2 = self._radio_pair(self.radios)
             self.ownship.radio1_mhz = r1
             self.ownship.radio2_mhz = r2
@@ -350,7 +395,7 @@ class WorldState:
         if not keep_picture:
             self.tracks.clear()
             self.airdromes = []
-            self.ownship = None
+            self.clear_ownship_position()
 
     def _revoke_unit(self, unit_key: str) -> None:
         for c in self.clearances.values():

@@ -194,10 +194,13 @@ class ControlSession:
             station = p.router.station_for_freq(freq)
             own = p.world.ownship
             age_s = (time.time() - p.world.updated_at) if p.world.updated_at else None
+            own_age_s = (
+                (time.time() - p.world.ownship_updated_at) if p.world.ownship_updated_at else None
+            )
             own_stale_hidden = bool(
                 own is not None
                 and self.telemetry_mode == "listening"
-                and (age_s is None or age_s >= _OWNSHIP_STALE_HIDE_S)
+                and (own_age_s is None or own_age_s >= _OWNSHIP_STALE_HIDE_S)
             )
             own_for_ui = None if own_stale_hidden else own
             kb_paths = [str(x) for x in (p.kneeboard.last_paths or [])]
@@ -252,7 +255,17 @@ class ControlSession:
                     "radio1_mhz": own_for_ui.radio1_mhz,
                     "radio2_mhz": own_for_ui.radio2_mhz,
                 },
+                "position": self._position_debug(
+                    p,
+                    own_for_ui=own_for_ui,
+                    own_held=own,
+                    own_stale_hidden=own_stale_hidden,
+                    frame_age_s=age_s,
+                    own_age_s=own_age_s,
+                    telemetry_mode=self.telemetry_mode,
+                ),
                 "tracks": len(p.world.tracks),
+                "sortie": self._sortie_glance(p),
                 "voice": {
                     "mode": "ptt+text",
                     "asr_enabled": self.asr_enabled,
@@ -261,7 +274,7 @@ class ControlSession:
                     "asr_backend": asr_backend_label(self.asr_engine, enabled=self.asr_enabled),
                     "tts_backend": "pocket-tts (local stream)" if self.tts_enabled else "silent/template",
                     "nlu": "constrained grammar (no LLM on hot path)",
-                    "web_note": "PTT binds live under Settings (COM1/COM2 key or HOTAS). Hold to TX on that radio; jet channels when telemetry is live. ATIS auto-plays while tuned. ASR engine loads on first PTT and stays resident.",
+                    "web_note": "PTT binds live under Settings (COM1/COM2 key or HOTAS). Hold to TX on that radio; jet channels when telemetry is live. ATIS auto-plays while tuned. First PTT arms ASR/TTS; engine stays resident.",
                 },
                 "log": [{"ts": e.ts, "kind": e.kind, "text": e.text} for e in self.log[-50:]],
             }
@@ -277,18 +290,21 @@ class ControlSession:
             packages = load_packages(self.theater)
             own = p.world.ownship
             age_s = (time.time() - p.world.updated_at) if p.world.updated_at else None
+            own_age_s = (
+                (time.time() - p.world.ownship_updated_at) if p.world.ownship_updated_at else None
+            )
             fresh = bool(
                 p.world.updated_at
                 and age_s is not None
                 and age_s < 2.5
                 and self.telemetry_mode == "listening"
             )
-            # Listening without a recent Export fix: hide the last lat/lon so the UI
-            # cannot keep drawing a previous field (or a pre-telemetry placeholder).
+            # Hide when the *position* is old — frame age alone is wrong because
+            # radio/weather ticks refresh updated_at without a new lat/lon.
             own_stale_hidden = bool(
                 own is not None
                 and self.telemetry_mode == "listening"
-                and (age_s is None or age_s >= _OWNSHIP_STALE_HIDE_S)
+                and (own_age_s is None or own_age_s >= _OWNSHIP_STALE_HIDE_S)
             )
             own_for_map = None if own_stale_hidden else own
             airport_rows = [
@@ -387,6 +403,16 @@ class ControlSession:
                     "on_ground": own_for_map.on_ground,
                 },
                 "nearest_airport": near,
+                "position": self._position_debug(
+                    p,
+                    own_for_ui=own_for_map,
+                    own_held=own,
+                    own_stale_hidden=own_stale_hidden,
+                    frame_age_s=age_s,
+                    own_age_s=own_age_s,
+                    nearest=near,
+                    telemetry_mode=self.telemetry_mode,
+                ),
                 "tracks": tracks,
                 "waypoints": list(self.last_waypoints),
                 "package_meta": dict(self.last_package_meta),
@@ -424,13 +450,86 @@ class ControlSession:
                     "model_time": p.world.model_time,
                     "updated_at": p.world.updated_at,
                     "age_s": age_s,
+                    "ownship_age_s": own_age_s,
                     "fresh": fresh,
                     "ownship_stale_hidden": own_stale_hidden,
+                    "position_source": (
+                        "held_stale"
+                        if own_stale_hidden
+                        else (
+                            p.world.ownship_source
+                            if own_for_map
+                            else ("idle" if self.telemetry_mode == "idle" else "none")
+                        )
+                    ),
                     "track_count": len(tracks),
                     "airdrome_count": len(p.world.airdromes or []),
                     "mission_name": p.world.mission_name or p.mission_name,
                 },
             }
+
+    @staticmethod
+    def _position_debug(
+        p: Platform,
+        *,
+        own_for_ui: Any,
+        own_held: Any,
+        own_stale_hidden: bool,
+        frame_age_s: float | None,
+        own_age_s: float | None,
+        nearest: dict[str, Any] | None = None,
+        telemetry_mode: str = "idle",
+    ) -> dict[str, Any]:
+        """Where the drawn jet lat/lon came from — for the Control/Map debug strip."""
+        mode = (telemetry_mode or "idle").lower()
+        if own_stale_hidden and own_held is not None:
+            source = "held_stale"
+            ref = own_held
+        elif own_for_ui is not None:
+            source = p.world.ownship_source or "export"
+            ref = own_for_ui
+        elif mode == "idle":
+            # Not listening — there is no Export path. Never imply a home field.
+            source = "idle"
+            ref = None
+        else:
+            source = "none"
+            ref = None
+        near = nearest
+        if near is None and ref is not None:
+            near = nearest_airport(
+                ref.lat,
+                ref.lon,
+                p.theater["airports"]["airports"],
+            )
+        return {
+            "source": source,
+            "label": {
+                "idle": "NO TELEMETRY · Listen not started",
+                "none": "NO FIX · Listen on · waiting for Export",
+                "export": "LIVE EXPORT",
+                "human_unit": "HUMAN UNIT (Export self-data missing)",
+                "held_stale": "HELD STALE · last fix aged out",
+            }.get(source, source),
+            "telemetry_mode": mode,
+            "lat": None if ref is None else ref.lat,
+            "lon": None if ref is None else ref.lon,
+            "frame_age_s": frame_age_s,
+            "ownship_age_s": own_age_s,
+            "nearest_icao": None if not near else near.get("icao"),
+            "nearest_name": None if not near else near.get("name"),
+            "nearest_range_nm": None if not near else near.get("range_nm"),
+            "bridge_version": BRIDGE_VERSION,
+            "hint": (
+                "Click Listen :19090 under Settings (web auto-starts it; if this stays Idle, UDP bind failed)."
+                if source == "idle"
+                else (
+                    "Sit in the jet with Export bridge loaded; DCS must be running the mission."
+                    if source == "none"
+                    else None
+                )
+            ),
+        }
 
     def configure(self, req: dict[str, Any]) -> dict[str, Any]:
         with self.lock:
@@ -550,7 +649,7 @@ class ControlSession:
         return {"theater": self.theater, "charts": items}
 
     def chart_for_icao(self, icao: str, *, publish_kneeboard: bool = False) -> dict[str, Any] | None:
-        from charts.taxi_render import render_taxi_svg, theater_charts_dir
+        from charts.taxi_render import apply_path_highlight, render_taxi_svg, theater_charts_dir
 
         p = self._ensure_platform()
         key = safe_icao(icao)
@@ -564,7 +663,35 @@ class ControlSession:
         svg_path = (charts_root / f"{key}.svg").resolve()
         if not svg_path.is_relative_to(charts_root):
             return None
-        svg = svg_path.read_text(encoding="utf-8") if svg_path.exists() else render_taxi_svg(net)
+
+        # Path comes from the ATC engine (graph → canned fallback); UI only paints.
+        engine = p.atc_by_icao.get(key)
+        path: dict[str, Any]
+        if engine is not None:
+            path = engine.chart_taxi_path(world=p.world, callsign=self.callsign)
+        else:
+            active_fallback = str(net.get("active_runway") or "")
+            routes_fb = net.get("routes") or {}
+            path = {
+                "runway": active_fallback,
+                "node_path": [],
+                "taxiway_names": list(
+                    routes_fb.get(f"to_runway_{active_fallback}")
+                    or next(
+                        (v for k, v in routes_fb.items() if k.startswith("to_runway_")),
+                        [],
+                    )
+                ),
+                "hold_short_node": None,
+                "start_node": None,
+                "source": "canned",
+            }
+
+        if svg_path.exists():
+            svg = apply_path_highlight(svg_path.read_text(encoding="utf-8"), net, path)
+        else:
+            svg = render_taxi_svg(net, path=path)
+
         # Kneeboard publish is opt-in — avoid writing Saved Games on every chart GET
         paths: list = []
         if publish_kneeboard:
@@ -578,8 +705,12 @@ class ControlSession:
             for s in p.router.stations
             if (s.airport_icao or "") == key
         ]
-        active = net.get("active_runway")
+        active = path.get("runway") or net.get("active_runway")
         routes = net.get("routes") or {}
+        route_active = list(path.get("taxiway_names") or []) or (
+            routes.get(f"to_runway_{active}")
+            or next((v for k, v in routes.items() if k.startswith("to_runway_")), [])
+        )
         return {
             "icao": key,
             "name": net.get("name"),
@@ -591,8 +722,60 @@ class ControlSession:
             "frequencies": freqs,
             "svg": svg,
             "kneeboard_paths": [str(x) for x in paths],
-            "route_active": routes.get(f"to_runway_{active}")
-            or next((v for k, v in routes.items() if k.startswith("to_runway_")), []),
+            "route_active": route_active,
+            "path": path,
+        }
+
+    def _sortie_glance(self, p: Platform) -> dict[str, Any]:
+        """Read-only phase / last clearance / strip for the Control card.
+
+        Engines remain source of truth; UI only displays these fields.
+        """
+        from radio import strip as flight_strip
+        from radio.phraseology import speak_clearance
+
+        strip = flight_strip.get_strip(p.world)
+        cs = self.callsign
+        eng = None
+        if strip and strip.last_icao:
+            eng = p.atc_by_icao.get(strip.last_icao)
+        if eng is None:
+            for candidate in p.atc_by_icao.values():
+                if cs in candidate.states:
+                    eng = candidate
+                    break
+        if eng is None:
+            eng = p.atc
+
+        phase = None
+        last_clearance: dict[str, Any] | None = None
+        st = eng.states.get(cs) if eng else None
+        if st is not None:
+            phase = st.phase
+            if st.last_clearance is not None:
+                clr = st.last_clearance
+                fac_cs = clr.facility
+                icao = (strip.last_icao if strip else None) or getattr(eng, "airport_icao", None)
+                fac = (strip.last_facility if strip else None) or clr.facility
+                if icao and fac:
+                    for s in p.router.stations:
+                        if (
+                            s.facility.upper() == str(fac).upper()
+                            and (s.airport_icao or "").upper() == str(icao).upper()
+                        ):
+                            fac_cs = s.callsign
+                            break
+                last_clearance = {
+                    **clr.model_dump(),
+                    "text": speak_clearance(
+                        fac_cs, clr, style=getattr(eng, "style", "civilian")
+                    ),
+                }
+
+        return {
+            "phase": phase,
+            "last_clearance": last_clearance,
+            "flight_strip": strip.as_dict() if strip else None,
         }
 
     def _atis_station(self, freq_mhz: float, p: Platform | None = None) -> Station | None:
@@ -890,10 +1073,13 @@ class ControlSession:
                         None if o is None else o.radio2_mhz,
                     )
 
+            # Drop any Replay-sample / previous-sortie lat/lon so Batumi cannot
+            # keep looking live while new Export frames only carry radios.
+            p.world.clear_ownship_position()
             self.ingest = TelemetryIngest(port=listen_port, on_frame=_on_frame)
             self.ingest.start()
             self.telemetry_mode = "listening"
-            self._log("telemetry", f"Listening UDP :{listen_port}")
+            self._log("telemetry", f"Listening UDP :{listen_port} · cleared held ownship")
             return self.snapshot()
 
     def stop_telemetry(self) -> dict[str, Any]:

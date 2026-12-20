@@ -56,6 +56,20 @@ def test_next_after_military_takeoff_awacs():
     assert cas is not None and cas.facility == "JTAC_TERMINAL"
 
 
+def test_next_after_civil_takeoff_falls_back_to_approach():
+    """No DEPARTURE → Approach is the outbound substitute before AWACS."""
+    st = [
+        Station("Sukhumi Tower", "TOWER", 129.2, "atc", "UGSS"),
+        Station("Sukhumi Approach", "APPROACH", 130.7, "ifr", "UGSS"),
+        Station("Overlord", "AWACS", 251.0, "awacs", None),
+    ]
+    nxt = handoff_seq.next_after(
+        "TOWER", st, airport_kind="civilian", origin_icao="UGSS", context="takeoff"
+    )
+    assert nxt is not None and nxt.facility == "APPROACH"
+    assert nxt.airport_icao == "UGSS"
+
+
 def test_air_start_awacs_checkin_sets_tactical_lane():
     p = Platform(kneeboard=False, callsign="Colt 11", aircraft_id="A-10C_2")
     assert p.world.control_lane is None

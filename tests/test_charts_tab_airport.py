@@ -34,7 +34,9 @@ def test_js_helper_matches_nearest_over_dropdown_default() -> None:
     assert "chartAirport" not in fn
     assert "if (airportSelectManual && selectedMapAirport?.icao) return selectedMapAirport.icao;" in fn
     assert "if (airportSelectManual) return '';" in fn
-    assert "return mapData?.nearest_airport?.icao || selectedMapAirport?.icao || '';" in fn
+    assert "mapData?.nearest_airport?.icao" in fn
+    assert "mapData?.position?.nearest_icao" in fn
+    assert "selectedMapAirport?.icao" in fn
     # Empty first option so a rebuilt <select> is not Batumi before we apply prefer.
     assert '<option value="">Pick a field</option>' in html
 

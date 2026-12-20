@@ -221,7 +221,7 @@ class Platform:
                 tasking=jt["tasking_callsign"],
                 terminal=jt["terminal_callsign"],
             )
-            self.publish_taxi_for_icao("UGSB")
+            # Do not publish a Batumi taxi chart until a real field is tuned / nearest.
 
         def atc_handler(intent, world, station):
             cs = intent.callsign or callsign
@@ -311,6 +311,9 @@ class Platform:
         prev_time = self.world.model_time
         restarted = sortie_restarted(prev_mission, prev_time, frame)
         self.world.apply_frame(frame)
+        # Wind-driven ATIS runway flip (silent); mid-taxi amend phrases on Ground TX.
+        for eng in self.atc_by_icao.values():
+            eng.sync_runway_from_weather(self.world)
         if not restarted:
             return False
         log.info(

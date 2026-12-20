@@ -191,8 +191,12 @@ def next_after(
             return resolve(stations, "AWACS") or resolve(
                 stations, "DEPARTURE", airport_icao=origin
             )
-        return resolve(stations, "DEPARTURE", airport_icao=origin) or resolve(
-            stations, "AWACS"
+        # Civil: Departure preferred; Approach is the outbound substitute when
+        # theater has no DEP (Slice I deferred phraseology — keep ladder honest).
+        return (
+            resolve(stations, "DEPARTURE", airport_icao=origin)
+            or resolve(stations, "APPROACH", airport_icao=origin)
+            or resolve(stations, "AWACS")
         )
 
     if cur == "DEPARTURE":

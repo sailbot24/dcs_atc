@@ -62,6 +62,42 @@ def test_charts_api():
     assert miss.status_code == 404
 
 
+def test_charts_api_highlights_live_taxi_path():
+    """Engine graph path is painted onto the existing Caucasus SVG chart."""
+    # Isolate from other tests that leave ownship on the shared SESSION platform.
+    SESSION.platform = None
+    client = TestClient(app)
+    chart = client.get("/api/charts/UGSB").json()
+    path = chart["path"]
+    assert path["source"] == "graph"
+    assert path["runway"] == "13"
+    assert len(path["node_path"]) >= 2
+    assert path["node_path"][0] == "apron"
+    assert path["node_path"][-1] == path["hold_short_node"] == "hs_13"
+    assert "Bravo" in path["taxiway_names"] or "Charlie" in path["taxiway_names"]
+    assert 'id="dcs-atc-taxi-path"' in chart["svg"]
+    assert 'data-source="graph"' in chart["svg"]
+    assert chart["route_active"] == path["taxiway_names"]
+
+
+def test_inject_path_highlight_idempotent():
+    from charts.taxi_render import apply_path_highlight, load_taxi_networks
+
+    net = load_taxi_networks()["airports"]["UGSB"]
+    raw = (Path("data/theaters/caucasus/charts/UGSB.svg")).read_text(encoding="utf-8")
+    path = {
+        "runway": "13",
+        "node_path": ["apron", "mid", "exita", "hs_13"],
+        "taxiway_names": ["Bravo", "Charlie"],
+        "source": "graph",
+    }
+    once = apply_path_highlight(raw, net, path)
+    twice = apply_path_highlight(once, net, path)
+    assert once.count('id="dcs-atc-taxi-path"') == 1
+    assert twice.count('id="dcs-atc-taxi-path"') == 1
+    assert "7dffa0" in once
+
+
 def test_kneeboard_taxi_png(tmp_path, monkeypatch):
     import kneeboard.render as kr
 

@@ -141,9 +141,13 @@
       text-transform: uppercase;
     }
     .settings-wrap {
-      max-width: 720px;
       padding: 0.85rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 0.65rem;
+      align-content: start;
     }
+    .settings-wrap .sec { margin-bottom: 0; }
     .settings-note {
       margin: 0.35rem 0 0;
       color: #666;
@@ -272,12 +276,26 @@
     @media (max-width: 900px) {
       .charts-body { grid-template-columns: 1fr; grid-template-rows: minmax(320px, 1fr) auto; }
     }
+    /* Fit taxi SVG in remaining viewport after Map-only freq rail; keep route sidebar. */
     #chartSvgHost {
-      overflow: auto; background: #050805; display: flex; align-items: flex-start; justify-content: center;
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #050805;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       padding: 0.75rem;
     }
-    #chartSvgHost svg { max-width: 100%; height: auto; background: #0b0f0c; }
+    #chartSvgHost svg {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      background: #0b0f0c;
+    }
     .chart-side {
+      min-height: 0;
       border-left: 1px solid #1a1a1a; padding: 0.75rem; overflow: auto;
       font-family: "IBM Plex Mono", monospace; font-size: 11px; color: #aaa;
     }
@@ -417,11 +435,23 @@
 
     .wrap {
       display: grid;
-      grid-template-columns: 280px minmax(0, 1fr) 320px;
+      grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
       gap: 0;
       min-height: calc(100vh - 120px);
     }
     @media (max-width: 1100px) { .wrap { grid-template-columns: 1fr; } }
+    .station-tune-list {
+      max-height: 280px;
+      overflow: auto;
+      margin-top: 0.25rem;
+      border: 1px solid #1a1a1a;
+      background: #050505;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+    }
+    .station-tune-list .map-freq-group { padding-left: 0.55rem; padding-right: 0.55rem; }
+    .station-tune-list .map-freq-row { padding-left: 0.55rem; padding-right: 0.55rem; }
+    .station-tune-list .map-freq-hint { padding: 0.45rem 0.55rem; }
     .col { border-right: 1px solid var(--line); padding: 0.75rem; background: #000; }
     .col:last-child { border-right: 0; }
     .sec {
@@ -515,17 +545,36 @@
     .log-radio { color: var(--ok); }
     .log-kneeboard { color: var(--warn); }
     .log-system, .log-telemetry, .log-export { color: var(--muted); }
-    #reply, #nine, #voiceBox, #kbInfo, #telStatus, #exportStatus, #pkgNotes, #stationLabel {
+    #reply, #heard, #stripPhase, #stripClearance, #stripExpected,
+    #nine, #voiceBox, #kbInfo, #telStatus, #exportStatus, #pkgNotes, #stationLabel {
       font-family: "IBM Plex Mono", monospace;
       font-size: 11px;
       color: var(--ink);
       white-space: pre-wrap;
     }
-    #reply {
-      min-height: 3.5rem;
+    #reply, #heard {
+      min-height: 2.5rem;
       background: #000;
       border: 1px solid var(--line);
       padding: 0.45rem;
+    }
+    #heard { color: #9bb0c8; }
+    .strip-card .strip-row { margin-top: 0.45rem; }
+    .strip-card .strip-row:first-child { margin-top: 0; }
+    .strip-card .strip-k {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.15rem;
+    }
+    .strip-card #stripPhase { color: var(--ok); text-transform: uppercase; letter-spacing: 0.06em; }
+    .strip-card #stripExpected { color: #8fbf8f; }
+    .strip-card #tuneExpected {
+      width: auto;
+      margin-top: 0.4rem;
+      padding: 0.3rem 0.55rem;
     }
     #voiceBox {
       border: 1px solid var(--line);
@@ -652,6 +701,23 @@
     .live-pill.live { color: #7dffa0; border-color: #2a5a3a; }
     .live-pill.stale { color: #ffd166; border-color: #5a4a20; }
     .live-pill.idle { color: #666; border-color: #222; }
+    .tel-banner {
+      display: none;
+      margin: 0 0 0.85rem;
+      padding: 0.65rem 0.85rem;
+      border: 1px solid #5a4a20;
+      background: #1a1408;
+      color: #ffd166;
+      font: 600 12px/1.45 "IBM Plex Mono", monospace;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .tel-banner.show { display: block; }
+    .tel-banner b { color: #fff; }
+    #telStart.needs-listen {
+      outline: 1px solid #ffd166;
+      box-shadow: inset 0 0 0 1px #5a4a20;
+    }
     .leaflet-control-attribution {
       background: rgba(0,0,0,.75) !important;
       color: #666 !important;
@@ -707,12 +773,16 @@
   </div>
   <div class="radio-live">
     <div id="radioSource">Waiting for jet radios</div>
-    <div class="ptt-meta" id="pttMeta">VOICE IDLE · Hold PTT or a COM bind (Settings)</div>
+    <div class="ptt-meta" id="pttMeta">IDLE · Hold PTT or a COM bind (Settings)</div>
   </div>
 </section>
 
 <section class="panel active" id="panel-control">
 <main class="wrap">
+  <div class="tel-banner" id="telBanner" role="status" aria-live="polite">
+    <b>No telemetry: Listen not started.</b>
+    Open Settings → Listen :19090 — without it the app has no Export position and will not invent an airport.
+  </div>
   <section class="col">
     <div class="sec">
       <div class="sec-h">Ownship / Session</div>
@@ -721,6 +791,13 @@
           <div class="muted">Detected module</div>
           <div id="moduleName">Waiting for jet…</div>
           <div class="muted" id="moduleMeta" style="margin-top:0.25rem">Telemetry feeds aircraft type</div>
+        </div>
+        <div class="module-card" id="posCard" style="margin-top:0.55rem">
+          <div class="muted">Position source</div>
+          <div id="posSourceLabel">NO FIX</div>
+          <div class="muted" id="posSourceMeta" style="margin-top:0.25rem;line-height:1.45">
+            Waiting for Export / Listen
+          </div>
         </div>
         <label>Callsign</label><input id="callsign" value="Colt 11" />
         <button class="pri" id="applyCfg">Commit callsign</button>
@@ -733,11 +810,32 @@
       </div>
     </div>
     <div class="sec">
+      <div class="sec-h">Clearance / strip</div>
+      <div class="sec-b strip-card">
+        <div class="strip-row">
+          <div class="strip-k">Phase</div>
+          <div id="stripPhase">—</div>
+        </div>
+        <div class="strip-row">
+          <div class="strip-k">Last clearance</div>
+          <div id="stripClearance">—</div>
+        </div>
+        <div class="strip-row">
+          <div class="strip-k">Expected next</div>
+          <div id="stripExpected">—</div>
+          <button type="button" id="tuneExpected" hidden>Tune expected</button>
+        </div>
+      </div>
+    </div>
+    <div class="sec">
       <div class="sec-h">ATIS / tune</div>
       <div class="sec-b">
         <div id="atisStrip" hidden style="margin:0 0 0.55rem;padding:0.4rem 0.55rem;border:1px solid #2a3a2a;background:#0c140c;color:#8fbf8f;font-size:11px;letter-spacing:0.05em;text-transform:uppercase"></div>
-        <label>Station list (reference)</label>
-        <select id="freq"></select>
+        <label>Station list · click to tune active COM</label>
+        <select id="freq" hidden aria-hidden="true"></select>
+        <div id="stationTuneList" class="station-tune-list" aria-label="Theater stations">
+          <div class="map-freq-hint">Loading stations…</div>
+        </div>
         <div id="stationLabel" style="margin-top:0.3rem;color:#888"></div>
       </div>
     </div>
@@ -751,6 +849,8 @@
         <textarea id="tx" placeholder="Pointer, Colt 11, IP inbound"></textarea>
         <div class="quick" id="quick"></div>
         <button class="pri" id="send">Transmit</button>
+        <label>Heard</label>
+        <div id="heard">—</div>
         <label>Last reply</label>
         <div id="reply">—</div>
       </div>
@@ -758,20 +858,6 @@
     <div class="sec">
       <div class="sec-h">Net log</div>
       <div class="sec-b"><div id="log">—</div></div>
-    </div>
-  </section>
-
-  <section class="col">
-    <div class="sec">
-      <div class="sec-h">Diagnostics</div>
-      <div class="sec-b">
-        <div id="diagPath" style="color:#666;font-size:10px;letter-spacing:0.04em;word-break:break-all;margin-bottom:0.45rem">Log file —</div>
-        <div class="row2">
-          <button type="button" id="diagRefresh">Refresh file log</button>
-          <button type="button" id="diagCopy">Copy path</button>
-        </div>
-        <pre id="diagLog" style="margin:0.55rem 0 0;max-height:220px;overflow:auto;background:#050505;border:1px solid #222;padding:0.5rem;color:#9a9a9a;font:11px/1.4 IBM Plex Mono,monospace;white-space:pre-wrap">—</pre>
-      </div>
     </div>
   </section>
 </main>
@@ -871,9 +957,7 @@
           <option value="faster-whisper">faster-whisper base.en (default)</option>
           <option value="moonshine-tiny">Moonshine Tiny ONNX</option>
         </select>
-        <label class="chk"><input id="asr" type="checkbox" /> Arm local ASR</label>
-        <label class="chk"><input id="tts" type="checkbox" /> Arm local TTS (Pocket)</label>
-        <p class="settings-note">PTT auto-arms ASR/TTS on first press (selected engine loads once and stays resident). Moonshine needs <code>uv sync --extra moonshine</code>. Text TX still available on Control.</p>
+        <p class="settings-note">First PTT arms ASR/TTS (selected engine loads once and stays resident). Status above is read-only. Moonshine needs <code>uv sync --extra moonshine</code>. Text TX still available on Control.</p>
       </div>
     </div>
     <div class="sec">
@@ -916,6 +1000,18 @@
         <button class="pri" id="applyModule" style="margin-top:0.55rem">Apply module override</button>
       </div>
     </div>
+    <div class="sec">
+      <div class="sec-h">Diagnostics</div>
+      <div class="sec-b">
+        <p class="settings-note">File log for debug — kept off Control so the sortie view stays glanceable.</p>
+        <div id="diagPath" style="color:#666;font-size:10px;letter-spacing:0.04em;word-break:break-all;margin:0.45rem 0">Log file —</div>
+        <div class="row2">
+          <button type="button" id="diagRefresh">Refresh file log</button>
+          <button type="button" id="diagCopy">Copy path</button>
+        </div>
+        <pre id="diagLog" style="margin:0.55rem 0 0;max-height:280px;overflow:auto;background:#050505;border:1px solid #222;padding:0.5rem;color:#9a9a9a;font:11px/1.4 IBM Plex Mono,monospace;white-space:pre-wrap">—</pre>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -938,6 +1034,13 @@
   </div>
   <div class="map-body">
     <div id="leafletMap"></div>
+    <aside class="freq-rail map-freq-panel" aria-label="Airport frequencies">
+      <div class="map-freq-h">
+        <div>Frequencies <span id="mapFreqCount">click airport</span></div>
+        <button type="button" id="mapFreqClear" hidden>Clear</button>
+      </div>
+      <div id="mapFreqList"><div class="map-freq-hint">Map only — click an airport marker to list Ground / Tower / ATIS and tune the active COM.</div></div>
+    </aside>
   </div>
 </section>
 
@@ -947,29 +1050,21 @@
     <select id="chartAirport"></select>
     <span id="chartSource">—</span>
     <div class="spacer"></div>
-    <span id="chartHint">In-game sign names · also published to DCS kneeboard</span>
+    <span id="chartHint">Live taxi path from ATC engine · in-game sign names</span>
   </div>
   <div class="charts-body">
     <div id="chartSvgHost">—</div>
     <aside class="chart-side">
       <h3>Active route</h3>
       <div class="route" id="chartRoute">—</div>
+      <div id="chartPathMeta" style="color:#666;margin:0 0 0.8rem;font-size:10px;letter-spacing:0.06em;text-transform:uppercase">—</div>
+      <h3>Field freqs</h3>
+      <div id="chartFreqs" style="margin:0 0 0.8rem">—</div>
       <h3>Kneeboard</h3>
       <div id="chartKneeboard" style="color:#666;word-break:break-all">—</div>
     </aside>
   </div>
 </section>
-
-</div><!-- /.app-main -->
-
-<aside class="freq-rail map-freq-panel" aria-label="Airport frequencies">
-  <div class="map-freq-h">
-    <div>Frequencies <span id="mapFreqCount">click airport</span></div>
-    <button type="button" id="mapFreqClear" hidden>Clear</button>
-  </div>
-  <div id="mapFreqList"><div class="map-freq-hint">Open Map and click an airport, or pick a chart field — freqs stay here on every tab.</div></div>
-</aside>
-</div><!-- /.app-shell -->
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -978,12 +1073,13 @@
 let aircraft=[], packages=[], stations=[], selectedJet=null, state=null;
 let mapData=null, followOwnship=false, leafletMap=null, overlayGroup=null, mapReady=false;
 let mapStream=null, basemapLayer=null, didAutoFitLive=false;
-let selectedMapAirport=null; // { icao, name }
-let airportSelectManual=false; // true after a click / chart pick; auto nearest must not override
+let selectedMapAirport=null; // { icao, name } — Map freq rail only
+let airportSelectManual=false; // true after a Map click / Charts pick; auto nearest must not override
 const QUICK = {
-  'GROUND': ['Batumi Ground, Colt 11, request taxi'],
-  'TOWER': ['Batumi Tower, Colt 11, ready for departure'],
-  'CLEARANCE': ['Batumi Clearance, Colt 11, request IFR to Kutaisi'],
+  // No hard-coded Batumi — use the tuned station callsign when known.
+  'GROUND': ['Ground, Colt 11, request taxi'],
+  'TOWER': ['Tower, Colt 11, ready for departure'],
+  'CLEARANCE': ['Clearance, Colt 11, request IFR'],
   'AWACS': ['Overlord, Colt 11, picture', 'Overlord, Colt 11, bogey dope'],
   'JTAC_TASKING': ['Facet, Colt 11, available for CAS'],
   'JTAC_TERMINAL': ['Pointer, Colt 11, IP inbound', 'Pointer, Colt 11, ready to copy',
@@ -1022,10 +1118,33 @@ function setTab(name){
 function chartIcaoForTab(){
   if (airportSelectManual && selectedMapAirport?.icao) return selectedMapAirport.icao;
   if (airportSelectManual) return '';
-  return mapData?.nearest_airport?.icao || selectedMapAirport?.icao || '';
+  // Prefer live map nearest; fall back to position debug nearest (Export) then
+  // any already-selected field. Never read the dropdown default.
+  return mapData?.nearest_airport?.icao
+    || mapData?.position?.nearest_icao
+    || selectedMapAirport?.icao
+    || '';
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setTab(t.dataset.tab));
 
+async function ensureTelemetryListening(){
+  // Web process normally auto-starts Listen; if mode is still idle (bind failed
+  // or non-web entry), arm it from the browser once.
+  if (state && state.telemetry_mode && state.telemetry_mode !== 'idle') return;
+  try {
+    const st = await j('/api/telemetry/start',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({port:19090})
+    });
+    applyState(st);
+    await refreshMap();
+  } catch (e) {
+    console.error(e);
+    const telStatus = document.getElementById('telStatus');
+    if (telStatus) telStatus.textContent = `Listen failed: ${e.message || e}`;
+  }
+}
 async function boot(){
   const [a,p,s,st,mp] = await Promise.all([
     j('/api/aircraft'), j('/api/packages'), j('/api/stations'), j('/api/state'), j('/api/map')
@@ -1034,10 +1153,12 @@ async function boot(){
   mapData=mp;
   renderMapLegend();
   renderJets(); renderPackages(); renderStations(); renderMapFrequencies(); applyState(st);
+  updatePositionDebug(st.position || mp.position);
   const jet = aircraft.find(x=>x.id===st.aircraft.id) || aircraft[0];
   if(jet) selectJet(jet.id, false);
   document.getElementById('mapTitle').textContent = (mp.map?.name || mp.theater || 'AO').toUpperCase();
   loadChartsIndex().catch(()=>{});
+  await ensureTelemetryListening();
 }
 
 let chartsIndex=[];
@@ -1055,20 +1176,37 @@ async function loadChartsIndex(){
 }
 async function selectChart(icao, opts={}){
   if (!icao) return;
+  if (!opts.auto) airportSelectManual = true;
   const sel = document.getElementById('chartAirport');
   if (sel && sel.value !== icao) sel.value = icao;
   const data = await j(`/api/charts/${encodeURIComponent(icao)}`);
   document.getElementById('chartSource').textContent =
     (data.sign_source === 'in_game') ? 'IN-GAME SIGNS' : 'DERIVED LAYOUT';
   document.getElementById('chartSvgHost').innerHTML = data.svg || '—';
-  const route = (data.route_active || []).join(', ') || '—';
+  const path = data.path || {};
+  const route = (path.taxiway_names || data.route_active || []).join(', ') || '—';
+  const rwy = path.runway || data.active_runway || '—';
   document.getElementById('chartRoute').textContent =
-    `RWY ${data.active_runway || '—'} via ${route}, hold short runway ${data.active_runway || '—'}`;
+    `RWY ${rwy} via ${route}, hold short runway ${rwy}`;
+  const meta = document.getElementById('chartPathMeta');
+  if (meta) {
+    const src = (path.source || '—').toUpperCase();
+    const nodes = (path.node_path || []).length;
+    meta.textContent = nodes
+      ? `${src} · ${nodes} nodes · ${path.start_node || '?'} → ${path.hold_short_node || '?'}`
+      : `${src} · text route only`;
+  }
+  const freqBox = document.getElementById('chartFreqs');
+  if (freqBox) {
+    const freqs = data.frequencies || [];
+    freqBox.innerHTML = freqs.length
+      ? freqs.map(f =>
+          `<div class="freq-row"><span>${f.facility} · ${f.callsign}</span><b>${Number(f.frequency_mhz).toFixed(3)}</b></div>`
+        ).join('')
+      : '—';
+  }
   document.getElementById('chartKneeboard').textContent =
     (data.kneeboard_paths||[]).slice(0,2).join('\n') || 'Kneeboard publish off / unavailable';
-  // Drive the global freq rail so freqs stay visible on every tab.
-  const name = data.name || (chartsIndex.find(c => c.icao === icao)?.name) || icao;
-  selectMapAirport(icao, name, { auto: !!opts.auto });
 }
 
 function renderJets(){
@@ -1101,13 +1239,57 @@ function fillPkg(){
   document.getElementById('lon').value=t.lon??'';
   document.getElementById('elev').value=t.elev_ft??0;
 }
+async function tuneActiveCom(freqMhz){
+  const f = Number(freqMhz);
+  if (!Number.isFinite(f)) return;
+  await unlockAtisAudio();
+  const body = { active_radio: state?.active_radio || 1, freq_mhz: f };
+  armAtisImmediate(f);
+  applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
+}
 function renderStations(){
   const sel=document.getElementById('freq');
   sel.innerHTML=stations.map(s=>
     `<option value="${s.frequency_mhz}">${s.frequency_mhz.toFixed(3)}  ${s.callsign}  ${s.facility}</option>`
   ).join('');
-  sel.onchange=()=>{ updateStation(); renderQuick(); };
+  renderStationTuneList();
   renderMapFrequencies();
+}
+function renderStationTuneList(){
+  const box = document.getElementById('stationTuneList');
+  if (!box) return;
+  const list = (stations || []).slice().sort((a, b) => {
+    const ia = String(a.airport_icao || a.callsign || '');
+    const ib = String(b.airport_icao || b.callsign || '');
+    if (ia !== ib) return ia.localeCompare(ib);
+    const fa = stationFacilityOrder(a.facility);
+    const fb = stationFacilityOrder(b.facility);
+    if (fa !== fb) return fa - fb;
+    return Number(a.frequency_mhz) - Number(b.frequency_mhz);
+  });
+  if (!list.length) {
+    box.innerHTML = `<div class="map-freq-hint">No theater stations loaded.</div>`;
+    return;
+  }
+  const active = state ? Number(state.freq_mhz) : Number(document.getElementById('freq')?.value);
+  let html = '';
+  let lastGroup = null;
+  for (const s of list) {
+    const group = String(s.airport_icao || s.callsign || 'OTHER').toUpperCase();
+    if (group !== lastGroup) {
+      html += `<div class="map-freq-group">${group}</div>`;
+      lastGroup = group;
+    }
+    const on = Number.isFinite(active) && Math.abs(Number(s.frequency_mhz) - active) < 0.001;
+    html += `<button type="button" class="map-freq-row${on?' active':''}" data-mhz="${s.frequency_mhz}">
+      <span class="map-freq-mhz">${Number(s.frequency_mhz).toFixed(3)}</span>
+      <span class="map-freq-meta">${s.facility} · ${s.callsign}</span>
+    </button>`;
+  }
+  box.innerHTML = html;
+  box.querySelectorAll('.map-freq-row').forEach(btn => {
+    btn.onclick = () => tuneActiveCom(btn.dataset.mhz);
+  });
 }
 function stationFacilityOrder(facility){
   const order = {ATIS:0, CLEARANCE:1, GROUND:2, TOWER:3, APPROACH:4, DEPARTURE:5};
@@ -1181,9 +1363,59 @@ function clearMapAirport(){
 }
 function maybeAutoSelectNearestAirport(mp){
   const na = mp?.nearest_airport;
-  if (!na || !na.icao || airportSelectManual) return;
+  if (airportSelectManual) return;
+  if (!na || !na.icao) {
+    if (selectedMapAirport) {
+      selectedMapAirport = null;
+      renderMapFrequencies();
+      if (mapReady) drawMapOverlays();
+    }
+    return;
+  }
   if (selectedMapAirport && selectedMapAirport.icao === na.icao) return;
   selectMapAirport(na.icao, na.name || na.icao, { auto: true, redraw: mapReady });
+}
+function updatePositionDebug(pos){
+  const label = document.getElementById('posSourceLabel');
+  const meta = document.getElementById('posSourceMeta');
+  if (!label || !meta) return;
+  const p = pos || {};
+  label.textContent = p.label || String(p.source || 'NO FIX').toUpperCase();
+  const bits = [];
+  if (p.hint) bits.push(p.hint);
+  if (p.nearest_icao) {
+    bits.push(`${p.nearest_icao}${p.nearest_name ? ' · ' + p.nearest_name : ''}`);
+    if (p.nearest_range_nm != null) bits.push(`${Number(p.nearest_range_nm).toFixed(2)} nm`);
+  }
+  if (p.lat != null && p.lon != null) {
+    bits.push(`${Number(p.lat).toFixed(4)}, ${Number(p.lon).toFixed(4)}`);
+  }
+  if (p.ownship_age_s != null) bits.push(`pos age ${Math.round(p.ownship_age_s)}s`);
+  if (p.frame_age_s != null) bits.push(`frame ${Math.round(p.frame_age_s)}s`);
+  if (p.bridge_version) bits.push(`bridge ${p.bridge_version}`);
+  meta.textContent = bits.length ? bits.join(' · ') : 'No lat/lon from Export yet';
+  updateTelemetryBanner(p);
+}
+function updateTelemetryBanner(pos){
+  const banner = document.getElementById('telBanner');
+  const startBtn = document.getElementById('telStart');
+  const telStatus = document.getElementById('telStatus');
+  const src = (pos && pos.source) || (state && state.position && state.position.source) || 'idle';
+  const mode = (pos && pos.telemetry_mode) || (state && state.telemetry_mode) || 'idle';
+  const idle = src === 'idle' || mode === 'idle';
+  if (banner) {
+    banner.classList.toggle('show', idle);
+    if (idle) {
+      banner.innerHTML = `<b>No telemetry: Listen not started.</b> Open Settings → Listen :19090 — without it the app has no Export position and will not invent an airport.`;
+    }
+  }
+  if (startBtn) startBtn.classList.toggle('needs-listen', idle);
+  if (telStatus) {
+    if (idle) telStatus.textContent = 'IDLE · Listen not started · no Export position';
+    else if (src === 'none') telStatus.textContent = 'LISTENING :19090 · waiting for Export frames';
+    else if (src === 'export' || src === 'human_unit') telStatus.textContent = `LISTENING · ${pos.label || src}`;
+    else if (src === 'held_stale') telStatus.textContent = 'LISTENING · held position aged out';
+  }
 }
 function renderMapFrequencies(){
   const box = document.getElementById('mapFreqList');
@@ -1194,7 +1426,7 @@ function renderMapFrequencies(){
 
   if (!selectedMapAirport) {
     if (countEl) countEl.textContent = 'click airport';
-    box.innerHTML = `<div class="map-freq-hint">This rail stays on every tab. Open Map and click an airport, or pick a Charts field — then tune a freq into the active COM.</div>`;
+    box.innerHTML = `<div class="map-freq-hint">Map only — click an airport marker, then tune a freq into the active COM. Charts lists field freqs in its side panel.</div>`;
     return;
   }
 
@@ -1219,14 +1451,7 @@ function renderMapFrequencies(){
   }).join('');
   box.innerHTML = head + rows;
   box.querySelectorAll('.map-freq-row').forEach(btn => {
-    btn.onclick = async () => {
-      const f = Number(btn.dataset.mhz);
-      if (!Number.isFinite(f)) return;
-      await unlockAtisAudio();
-      const body = { active_radio: state?.active_radio || 1, freq_mhz: f };
-      armAtisImmediate(f);
-      applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
-    };
+    btn.onclick = () => tuneActiveCom(btn.dataset.mhz);
   });
 }
 function airportFreqPopupHtml(icao, name){
@@ -1321,25 +1546,105 @@ function armAtisImmediate(freq){
   atisImmediateOnce = true;
   atisImmediateFreq = Number.isFinite(Number(freq)) ? Number(freq) : null;
 }
+let durableHeard = null;
+let durableReply = null;
+let pttPhase = 'IDLE';
+
+function renderHeardReply(){
+  const heardEl = document.getElementById('heard');
+  const replyEl = document.getElementById('reply');
+  if (heardEl) heardEl.textContent = durableHeard || '—';
+  if (replyEl) replyEl.textContent = durableReply || '—';
+}
+function rememberRadioExchange({ transcript, reply, facility }={}){
+  if (transcript != null && String(transcript).trim()) {
+    durableHeard = String(transcript).trim();
+  }
+  if (reply != null && String(reply).trim()) {
+    const fac = facility ? `${facility}: ` : '';
+    durableReply = `${fac}${String(reply).trim()}`;
+  }
+  renderHeardReply();
+}
+function clearDurableRadio(){
+  durableHeard = null;
+  durableReply = null;
+  renderHeardReply();
+}
+function setPttPhase(phase, detail){
+  pttPhase = phase || 'IDLE';
+  const label = String(pttPhase).toUpperCase();
+  const extra = detail ? `\n${detail}` : '';
+  const cls = (pttPhase === 'REPLYING' || pttPhase === 'HEARD') ? 'rx'
+    : (pttPhase === 'IDLE' ? '' : 'tx');
+  const head = cls ? `<span class="${cls}">${label}</span>` : label;
+  setPttMeta(`${head}${extra}`);
+}
+function renderStripCard(st){
+  const phaseEl = document.getElementById('stripPhase');
+  const clrEl = document.getElementById('stripClearance');
+  const expEl = document.getElementById('stripExpected');
+  const tuneBtn = document.getElementById('tuneExpected');
+  if (!phaseEl || !clrEl || !expEl) return;
+  const sortie = (st && st.sortie) || {};
+  const strip = sortie.flight_strip || null;
+  phaseEl.textContent = sortie.phase ? String(sortie.phase).replace(/_/g, ' ') : '—';
+  const clr = sortie.last_clearance;
+  if (clr && (clr.text || clr.kind)) {
+    clrEl.textContent = clr.text || `${clr.kind}${clr.runway ? ' RWY ' + clr.runway : ''}`;
+  } else {
+    clrEl.textContent = '—';
+  }
+  const expectedMhz = (strip && strip.expected_freq_mhz != null)
+    ? Number(strip.expected_freq_mhz) : NaN;
+  if (strip && (strip.expected_facility || strip.expected_callsign || Number.isFinite(expectedMhz))) {
+    const bits = [];
+    if (strip.expected_callsign) bits.push(strip.expected_callsign);
+    else if (strip.expected_facility) bits.push(strip.expected_facility);
+    if (Number.isFinite(expectedMhz)) bits.push(expectedMhz.toFixed(3));
+    expEl.textContent = bits.join(' · ') || '—';
+  } else {
+    expEl.textContent = '—';
+  }
+  // One-click tune from engine strip only — never invent a frequency in the UI.
+  if (tuneBtn) {
+    if (Number.isFinite(expectedMhz)) {
+      tuneBtn.hidden = false;
+      tuneBtn.dataset.mhz = String(expectedMhz);
+    } else {
+      tuneBtn.hidden = true;
+      delete tuneBtn.dataset.mhz;
+    }
+  }
+}
+document.getElementById('tuneExpected')?.addEventListener('click', () => {
+  const btn = document.getElementById('tuneExpected');
+  if (btn && btn.dataset.mhz) tuneActiveCom(btn.dataset.mhz);
+});
 function applyState(st){
   state=st;
   document.getElementById('callsign').value=st.callsign;
   document.getElementById('profile').value=st.profile;
   document.getElementById('kneeboard').checked=!!st.kneeboard_enabled;
   if (st.voice) {
-    document.getElementById('asr').checked=!!st.voice.asr_enabled;
-    document.getElementById('tts').checked=!!st.voice.tts_enabled;
     const eng=document.getElementById('asrEngine');
     if (eng && st.voice.asr_engine) eng.value=st.voice.asr_engine;
+    const armed = (st.voice.asr_enabled || st.voice.tts_enabled)
+      ? `ARMED  ASR ${st.voice.asr_enabled ? 'on' : 'off'} · TTS ${st.voice.tts_enabled ? 'on' : 'off'}`
+      : 'STANDBY  first PTT arms ASR + TTS';
     document.getElementById('voiceBox').textContent =
-      `MODE  ${st.voice.mode.toUpperCase()}\nASR   ${st.voice.asr_backend}\nTTS   ${st.voice.tts_backend}\nNLU   ${st.voice.nlu}\nNOTE  ${st.voice.web_note}`;
+      `MODE  ${st.voice.mode.toUpperCase()}\nASR   ${st.voice.asr_backend}\nTTS   ${st.voice.tts_backend}\n${armed}\nNLU   ${st.voice.nlu}\nNOTE  ${st.voice.web_note}`;
   }
+  renderStripCard(st);
+  renderHeardReply();
+  if (st.position) updatePositionDebug(st.position);
   updateComUi(st);
   const opts=[...document.getElementById('freq').options];
   let best=opts[0];
   for(const o of opts){ if(Math.abs(Number(o.value)-st.freq_mhz)<Math.abs(Number(best.value)-st.freq_mhz)) best=o; }
   if(best) document.getElementById('freq').value=best.value;
   updateStation(); renderQuick();
+  renderStationTuneList();
   updateAtisStrip(st);
   // Only consume the immediate flag once state shows the armed ATIS freq —
   // a concurrent /api/state poll must not clear it while configure is in flight.
@@ -1381,22 +1686,27 @@ async function applyCfg(){
     kneeboard:document.getElementById('kneeboard').checked,
     aircraft:selectedJet?.id,
     active_radio: state?.active_radio || 1,
-    asr_enabled:document.getElementById('asr').checked,
-    tts_enabled:document.getElementById('tts').checked,
     asr_engine:document.getElementById('asrEngine').value,
   };
   applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
 }
+async function applyAsrEngine(){
+  const eng = document.getElementById('asrEngine');
+  if (!eng) return;
+  applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({asr_engine: eng.value})}));
+}
 async function sendTx(){
   const text=document.getElementById('tx').value.trim();
   if(!text) return;
-  setPttMeta(`<span class="tx">TX TEXT</span>\n${text}`);
+  setPttPhase('PROCESSING', text);
   const data=await j('/api/radio',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({text, freq_mhz:activeTxFreq()})});
-  document.getElementById('reply').textContent=data.reply;
+  rememberRadioExchange({ transcript: text, reply: data.reply, facility: data.facility });
   applyState(data.state);
-  setPttMeta(`<span class="rx">RX</span>\n${data.facility||'ATC'}: ${data.reply}`);
+  setPttPhase('HEARD', durableHeard || text);
   await playReplyAudio(data);
+  if (pttPhase === 'REPLYING' || pttPhase === 'HEARD') setPttPhase('IDLE', durableReply || data.reply);
   refreshMap();
 }
 function pkgBody(){
@@ -1564,20 +1874,31 @@ function updateLivePill(){
   const live = mapData?.live || {};
   const hasOwn = !!(mapData?.ownship && (Math.abs(mapData.ownship.lat)>0.01 || Math.abs(mapData.ownship.lon)>0.01));
   pill.classList.remove('live','stale','idle');
+  const posSrc = live.position_source || mapData?.position?.source || 'none';
+  const near = mapData?.nearest_airport?.icao || mapData?.position?.nearest_icao;
   if (live.fresh) {
     pill.classList.add('live');
     pill.textContent = `LIVE · T+${Math.round(live.model_time||0)}s · ${live.track_count||0} TRK` +
-      (hasOwn ? ` · ${mapData.ownship.callsign}` : ' · NO OWNSHIP');
+      (hasOwn ? ` · ${mapData.ownship.callsign}` : ' · NO OWNSHIP') +
+      (near ? ` · ${near}` : '') +
+      ` · ${String(posSrc).toUpperCase()}`;
   } else if (live.telemetry_mode === 'listening' || (live.age_s != null && live.age_s < 30)) {
     pill.classList.add('stale');
-    const age = live.age_s != null ? `${Math.round(live.age_s)}s` : '—';
-    pill.textContent = `STALE · ${age}` + (hasOwn ? ` · ${mapData.ownship.callsign}` : ' · NO OWNSHIP');
+    const age = live.ownship_age_s != null ? `${Math.round(live.ownship_age_s)}s pos` :
+      (live.age_s != null ? `${Math.round(live.age_s)}s` : '—');
+    pill.textContent = `STALE · ${age}` + (hasOwn ? ` · ${mapData.ownship.callsign}` : ' · NO OWNSHIP') +
+      (near ? ` · ${near}` : '') +
+      ` · ${String(posSrc).toUpperCase()}`;
   } else if (live.telemetry_mode === 'listening') {
     pill.classList.add('stale');
-    pill.textContent = 'LISTEN · waiting for DCS';
+    pill.textContent = 'LISTEN · waiting for DCS · ' + String(posSrc).toUpperCase();
   } else {
     pill.classList.add('idle');
-    pill.textContent = `IDLE · ${live.telemetry_mode||'idle'}` + (hasOwn ? ` · ${mapData.ownship.callsign}` : '');
+    const idleMsg = (posSrc === 'idle' || live.telemetry_mode === 'idle')
+      ? 'IDLE · Listen not started'
+      : `IDLE · ${live.telemetry_mode||'idle'}`;
+    pill.textContent = idleMsg + (hasOwn ? ` · ${mapData.ownship.callsign}` : '') +
+      (near ? ` · ${near}` : '');
   }
 }
 function liveBounds(){
@@ -1598,6 +1919,7 @@ function fitLive(){
 function applyMapPayload(mp){
   mapData = mp;
   maybeAutoSelectNearestAirport(mp);
+  updatePositionDebug(mp?.position);
   updateLivePill();
   if (mapReady) drawMapOverlays();
   const hasPic = mp?.mission?.has_picture || mp?.ownship || (mp?.tracks||[]).length;
@@ -1811,7 +2133,7 @@ async function startPtt(radio){
       audio: { echoCancellation:true, noiseSuppression:true, channelCount:1 }
     });
   } catch (e) {
-    setPttMeta(`<span class="tx">MIC DENIED</span>\n${e.message}`);
+    setPttPhase('ERROR', e.message);
     pttTxRadio = null;
     return;
   }
@@ -1828,7 +2150,7 @@ async function startPtt(radio){
   pttActive = true;
   document.getElementById('ptt').classList.add('hot');
   document.getElementById('ptt').textContent = `TX COM${com}`;
-  setPttMeta(`<span class="tx">TRANSMITTING COM${com}</span>\nRelease to send.`);
+  setPttPhase('LISTENING', `COM${com} · release to send`);
 }
 async function stopPtt(){
   if (!pttActive) return;
@@ -1846,7 +2168,7 @@ async function stopPtt(){
   const merged = mergeChunks(chunks);
   const pcm16k = downsampleBuffer(merged, inRate, 16000);
   if (pcm16k.length < 16000 * 0.2) {
-    setPttMeta('VOICE IDLE\nClip too short — hold longer.');
+    setPttPhase('IDLE', 'Clip too short — hold longer.');
     pttTxRadio = null;
     return;
   }
@@ -1858,7 +2180,7 @@ async function sendPttAudio(pcm, radio){
   const btn = document.getElementById('ptt');
   btn.disabled = true;
   const com = radio === 2 ? 2 : 1;
-  setPttMeta(`<span class="tx">PROCESSING COM${com}</span>\nASR → ATC → TTS…`);
+  setPttPhase('PROCESSING', `COM${com} · ASR → ATC → TTS…`);
   try {
     const wav = encodeWav(pcm, 16000);
     const fd = new FormData();
@@ -1867,24 +2189,32 @@ async function sendPttAudio(pcm, radio){
     const r = await fetch('/api/radio/audio', { method:'POST', body: fd });
     const data = await r.json().catch(()=>({}));
     if (!r.ok) throw new Error(data.detail || r.statusText);
-    document.getElementById('reply').textContent = data.reply;
     document.getElementById('tx').value = data.transcript || '';
+    rememberRadioExchange({
+      transcript: data.transcript,
+      reply: data.reply,
+      facility: data.facility,
+    });
     applyState(data.state);
-    setPttMeta(
-      `<span class="tx">TX</span> ${data.transcript}\n` +
-      `<span class="rx">RX</span> ${data.reply}\n` +
-      `LAT ${Math.round(data.latency?.total_ms||0)} ms`
+    setPttPhase(
+      'HEARD',
+      `${data.transcript || '—'}\nLAT ${Math.round(data.latency?.total_ms||0)} ms`
     );
     await playReplyAudio(data);
+    if (pttPhase === 'REPLYING' || pttPhase === 'HEARD') {
+      setPttPhase('IDLE', durableReply || data.reply || '');
+    }
     refreshMap();
   } catch (e) {
-    setPttMeta(`<span class="tx">PTT FAIL</span>\n${e.message}`);
+    setPttPhase('ERROR', e.message);
   } finally {
     pttBusy = false;
     btn.disabled = false;
   }
 }
 async function playReplyAudio(data){
+  const detail = durableReply || data.reply || data.text || '';
+  setPttPhase('REPLYING', detail);
   if (data.audio_wav_b64) {
     const bin = atob(data.audio_wav_b64);
     const bytes = new Uint8Array(bin.length);
@@ -1919,7 +2249,11 @@ async function playReplyAudio(data){
     const u = new SpeechSynthesisUtterance(spoken);
     u.rate = 1.05; u.pitch = 0.9;
     speechSynthesis.cancel();
-    speechSynthesis.speak(u);
+    await new Promise(res => {
+      u.onend = res;
+      u.onerror = res;
+      speechSynthesis.speak(u);
+    });
   }
 }
 
@@ -2137,10 +2471,7 @@ async function playAtisBroadcast(){
     const data = await j(`/api/atis?freq_mhz=${encodeURIComponent(freq)}`);
     if (gen !== atisGen) return;
     if (!atisListenFreq || Math.abs(Number(atisListenFreq) - Number(freq)) > 0.001) return;
-    if (data.text) {
-      const replyEl = document.getElementById('reply');
-      if (replyEl) replyEl.textContent = data.text;
-    }
+    // ATIS must not clobber durable Heard / Last reply on Control.
     played = await playAtisPayload(data, gen);
   } catch (_) {
     /* leave strip; do not hammer /api/atis on failure */
@@ -2374,7 +2705,7 @@ pttEl.addEventListener('pointerleave', ()=>{ if (pttActive) stopPtt(); });
 pttEl.addEventListener('pointercancel', ()=>{ if (pttActive) stopPtt(); });
 window.addEventListener('keydown', e=>{
   if (bindListenMode === 'key') {
-    if (['Escape'].includes(e.code)) { cancelBindListen(); setPttMeta('VOICE IDLE\nBind cancelled.'); return; }
+    if (['Escape'].includes(e.code)) { cancelBindListen(); setPttPhase('IDLE', 'Bind cancelled.'); return; }
     if (e.repeat) return;
     e.preventDefault();
     const radio = bindListenRadio === 2 ? 2 : 1;
@@ -2422,7 +2753,7 @@ document.querySelectorAll('[data-bind-clear]').forEach(btn=>{
     cancelBindListen();
     pttBinds[radio] = defaultPttBind(radio);
     savePttBinds();
-    setPttMeta(`VOICE IDLE\nCOM${radio} PTT ${radio===1 ? 'reset to Space' : 'cleared'}.`);
+    setPttPhase('IDLE', `COM${radio} PTT ${radio===1 ? 'reset to Space' : 'cleared'}.`);
   };
 });
 window.addEventListener('gamepadconnected', e=>{
@@ -2446,24 +2777,17 @@ document.getElementById('resetSortie').onclick=async()=>{
   const st = await j('/api/reset',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({keep_picture:true, clear_log:true})});
   applyState(st);
-  document.getElementById('reply').textContent = '—';
+  clearDurableRadio();
   const nine = document.getElementById('nine');
   if (nine) nine.textContent = '—';
-  setPttMeta('SORTIE RESET\nATC / AWACS / JTAC history cleared');
+  setPttPhase('IDLE', 'ATC / AWACS / JTAC history cleared');
   refreshDiagLog().catch(()=>{});
   refreshMap();
 };
+const asrEngineEl = document.getElementById('asrEngine');
+if (asrEngineEl) asrEngineEl.onchange = () => applyAsrEngine().catch(console.error);
 document.getElementById('com1Btn').onclick=()=>setActiveRadio(1);
 document.getElementById('com2Btn').onclick=()=>setActiveRadio(2);
-document.getElementById('freq').addEventListener('change', async ()=>{
-  // Station list is a manual tune of the active COM when jet isn't feeding, or override.
-  const f = Number(document.getElementById('freq').value);
-  if (!Number.isFinite(f)) return;
-  await unlockAtisAudio();
-  const body = { active_radio: state?.active_radio || 1, freq_mhz: f };
-  armAtisImmediate(f);
-  applyState(await j('/api/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
-});
 document.getElementById('send').onclick=sendTx;
 document.getElementById('gen').onclick=generate;
 document.getElementById('exp').onclick=exportPkg;

@@ -51,6 +51,10 @@ def test_web_dashboard_and_radio():
     body = st.json()
     assert "aircraft" in body
     assert "voice" in body
+    assert "sortie" in body
+    assert body["sortie"]["phase"] is None
+    assert body["sortie"]["last_clearance"] is None
+    assert body["sortie"]["flight_strip"] is None
     assert body["voice"]["mode"] == "ptt+text"
     assert body["voice"]["asr_engine"] == "faster-whisper"
 
@@ -65,10 +69,43 @@ def test_web_dashboard_and_radio():
     assert 'id="mapFreqList"' in r.text
     assert 'id="mapFreqClear"' in r.text
     assert "freq-rail" in r.text
-    assert "app-shell" in r.text
-    assert "stays on every tab" in r.text
+    # Freq rail is Map-only (inside map-body), not a persistent every-tab chrome.
+    assert "Map only" in r.text
+    assert "stays on every tab" not in r.text
+    assert "Arm local ASR" not in r.text
+    assert "Arm local TTS" not in r.text
+    assert 'id="asr"' not in r.text
+    assert 'id="tts"' not in r.text
+    assert 'id="heard"' in r.text
+    assert 'id="stripPhase"' in r.text
+    assert 'id="stripClearance"' in r.text
+    assert 'id="stripExpected"' in r.text
+    assert 'id="tuneExpected"' in r.text
+    assert "Tune expected" in r.text
+    assert 'id="stationTuneList"' in r.text
+    assert "tuneActiveCom" in r.text
+    assert "click to tune active COM" in r.text
+    assert "Station list (reference)" not in r.text
+    # Charts fit remaining viewport height (Map-only freq rail); keep route sidebar.
+    assert "#chartSvgHost svg" in r.text
+    assert "max-height: 100%" in r.text
+    assert 'id="chartRoute"' in r.text
+    assert 'class="chart-side"' in r.text
+    # Diagnostics demoted to Settings (not a default Control column).
+    assert r.text.index('id="panel-settings"') < r.text.index('id="diagLog"')
+    assert r.text.index('id="panel-control"') < r.text.index('id="panel-settings"')
+    assert "File log for debug" in r.text
+    assert "setPttPhase" in r.text
+    assert "LISTENING" in r.text
+    assert 'id="chartPathMeta"' in r.text
+    assert 'id="chartFreqs"' in r.text
     assert "selectMapAirport" in r.text
     assert "maybeAutoSelectNearestAirport" in r.text
+    assert "updatePositionDebug" in r.text
+    assert 'id="posSourceLabel"' in r.text
+    assert 'id="telBanner"' in r.text
+    assert "No telemetry: Listen not started" in r.text
+    assert "ensureTelemetryListening" in r.text
     assert "airportsWithFrequencies" in r.text
     assert "bindAirportMarker" in r.text
     assert "natoSvg" in r.text
@@ -80,6 +117,8 @@ def test_web_dashboard_and_radio():
     assert "mission_airdromes" in map_body
     assert "tracks" in map_body
     assert "nearest_airport" in map_body
+    assert "position" in map_body
+    assert map_body["position"]["source"] in {"none", "export", "human_unit", "held_stale", "idle"}
     assert map_body.get("show_package_default") is False
 
     cfg = client.post(
@@ -155,6 +194,43 @@ def test_web_dashboard_and_radio():
     assert body["audio_wav_b64"]
     assert body.get("audio_sample_rate", 0) > 0
     assert body["state"]["voice"]["tts_enabled"] is True
+
+
+def test_state_exposes_sortie_strip_after_ground():
+    """Clearance/strip card reads phase + last clearance + expected next from engines."""
+    client = TestClient(app)
+    client.post(
+        "/api/configure",
+        json={"callsign": "Viper 11", "freq_mhz": 130.0, "asr_enabled": False, "tts_enabled": False},
+    )
+    client.post("/api/reset", json={"keep_picture": True, "clear_log": True})
+    tx = client.post(
+        "/api/radio",
+        json={"text": "Batumi Ground, Viper 11, request taxi", "freq_mhz": 130.0},
+    )
+    assert tx.status_code == 200
+    assert "taxi" in tx.json()["reply"].lower()
+
+    st = client.get("/api/state").json()
+    sortie = st["sortie"]
+    assert sortie["phase"] == "holding"
+    assert sortie["last_clearance"] is not None
+    assert sortie["last_clearance"]["kind"] == "taxi"
+    assert "taxi" in (sortie["last_clearance"].get("text") or "").lower()
+    strip = sortie["flight_strip"]
+    assert strip is not None
+    assert strip["origin_icao"] == "UGSB"
+    assert strip["last_facility"] == "GROUND"
+    assert strip["expected_facility"] == "TOWER"
+    assert strip["expected_callsign"] == "Batumi Tower"
+    assert abs(float(strip["expected_freq_mhz"]) - 131.0) < 0.001
+    # UI "Tune expected" posts this strip freq via /api/configure (display/engine facts only).
+    tuned = client.post(
+        "/api/configure",
+        json={"freq_mhz": float(strip["expected_freq_mhz"]), "asr_enabled": False, "tts_enabled": False},
+    )
+    assert tuned.status_code == 200
+    assert abs(float(tuned.json()["freq_mhz"]) - 131.0) < 0.001
 
 
 def test_wav_roundtrip():

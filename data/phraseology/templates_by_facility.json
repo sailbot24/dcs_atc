@@ -17,8 +17,8 @@
       "{callsign}, {facility}, roger, contact {next}."
     ],
     "task_rtb": [
-      "{callsign}, {facility}, advise bingo. Recommend RTB, fuel state low.",
-      "{callsign}, {facility}, fuel critical for tasking, RTB."
+      "{callsign}, {facility}, advise bingo. Recommend RTB, fuel state low. Switch {next} {freq:.3f}.",
+      "{callsign}, {facility}, fuel critical for tasking, RTB. Switch {next} {freq:.3f}."
     ],
     "picture": [
       "{callsign}, {facility}, {picture_text}"
@@ -48,6 +48,10 @@
     "taxi": [
       "{callsign}, {facility}, taxi via {route}, hold short runway {runway}. Contact {tower} {tower_freq} when ready.",
       "{callsign}, {facility}, taxi to runway {runway} via {route}, hold short runway {runway}. Contact {tower} {tower_freq} when ready."
+    ],
+    "taxi_amend": [
+      "{callsign}, {facility}, amend taxi via {route}, hold short runway {runway}.",
+      "{callsign}, {facility}, taxi amendment, runway {runway} via {route}, hold short runway {runway}."
     ]
   },
   "JTAC": {
