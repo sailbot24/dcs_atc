@@ -84,33 +84,42 @@ def parse_wind_spoken(wind_txt: str) -> tuple[float | None, float]:
     return None, 0.0
 
 
-def weather_from_world(world: WorldState | None, *, default_wind: str, default_qnh: str) -> dict[str, str]:
-    """Derive ATIS wind / QNH strings from Export weather with static fallbacks."""
-    wind_txt = default_wind
-    qnh_txt = default_qnh
-    temp_txt = ""
-    wx = (world.weather if world is not None else None) or {}
+def export_wind_text(world: WorldState | None) -> str | None:
+    """Spoken ATIS wind from an Export sample, or None when the frame has none.
 
+    ``ATCEngine.wind`` is seeded from the first runway heading (``44 at 6``).
+    That string is a spoken fallback, not an observation. Runway selection
+    must ignore it or Krasnodar (published 23L) and Nalchik (published 24)
+    taxi to the reciprocal as soon as Ground is called with empty weather.
+    """
+    wx = (world.weather if world is not None else None) or {}
     wind = wx.get("wind")
-    # Export LoGetVectorWindVelocity: {x,y,z} m/s, world axes, y vertical.
-    if isinstance(wind, dict):
-        try:
+    try:
+        if isinstance(wind, dict):
             north = _wind_component(wind, "x", "X")
             if "z" in wind or "Z" in wind:
                 east = _wind_component(wind, "z", "Z")
             else:
                 # 2-component {x, y} with y standing in for the east axis.
                 east = _wind_component(wind, "y", "Y")
-            if north is not None or east is not None:
-                wind_txt = _atis_wind(north or 0.0, east or 0.0)
-        except (TypeError, ValueError):
-            pass
-    elif isinstance(wind, (list, tuple)) and len(wind) >= 2:
-        try:
+            if north is None and east is None:
+                return None
+            # Export LoGetVectorWindVelocity: {x,y,z} m/s, world axes, y vertical.
+            return _atis_wind(north or 0.0, east or 0.0)
+        if isinstance(wind, (list, tuple)) and len(wind) >= 2:
             # [north, east] or [north, up, east]
-            wind_txt = _atis_wind(float(wind[0]), float(wind[-1]))
-        except (TypeError, ValueError):
-            pass
+            return _atis_wind(float(wind[0]), float(wind[-1]))
+    except (TypeError, ValueError):
+        return None
+    return None
+
+
+def weather_from_world(world: WorldState | None, *, default_wind: str, default_qnh: str) -> dict[str, str]:
+    """Derive ATIS wind / QNH strings from Export weather with static fallbacks."""
+    wind_txt = export_wind_text(world) or default_wind
+    qnh_txt = default_qnh
+    temp_txt = ""
+    wx = (world.weather if world is not None else None) or {}
 
     pressure = wx.get("pressure")
     if pressure is not None:
@@ -504,14 +513,19 @@ class ATCEngine:
         station: Station | str | None = None,
         unit_key: str | None = None,
     ) -> RadioMessage | None:
-        """Flip ATIS runway from live wind; amend mid-taxi via templates when needed."""
+        """Flip ATIS runway from an Export wind sample; amend mid-taxi when needed.
+
+        Seeded ``self.wind`` is not a sample. Flipping on it changes the
+        published runway (URKK 23L→05R, URMN 24→06) before DCS has reported wind.
+        """
         wx = weather_from_world(world, default_wind=self.wind, default_qnh=self.qnh)
         self.wind = wx["wind"]
         if wx.get("qnh"):
             self.qnh = wx["qnh"]
-        from_deg, speed = parse_wind_spoken(wx["wind"])
-        preferred = self.preferred_runway_for_wind(from_deg, speed)
-        self.set_active_runway(preferred, bump_atis=True)
+        if export_wind_text(world) is not None:
+            from_deg, speed = parse_wind_spoken(wx["wind"])
+            preferred = self.preferred_runway_for_wind(from_deg, speed)
+            self.set_active_runway(preferred, bump_atis=True)
         if callsign and station:
             return self.maybe_amend_taxi(callsign, station, world, unit_key=unit_key)
         return None
