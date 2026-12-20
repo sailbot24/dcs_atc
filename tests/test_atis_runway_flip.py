@@ -170,6 +170,86 @@ def test_after_amend_ready_handoffs_tower_not_re_amend():
     assert "tower" in text or "contact" in text or "switch" in text
 
 
+def test_placeholder_wind_keeps_published_runway_until_export_sample():
+    """Empty weather must not treat the seeded ``{first heading} at 6`` as live.
+
+    URKK publishes 23L but the first runway is 05R (heading 44). URMN publishes
+    24 but the first runway is 06 (heading 55). A Ground taxi — and a windless
+    telemetry frame — must keep that runway and the ATIS letter. A real
+    northeast wind still flips Krasnodar to 05R.
+    """
+    import math
+
+    from app.platform import Platform
+    from bridge.ingest import TelemetryFrame
+
+    expected = {"URKK": ("23L", "05R"), "URMN": ("24", "06")}
+    for icao, (published, reciprocal) in expected.items():
+        p = Platform(kneeboard=False, callsign="Viper 11")
+        eng = p.atc_by_icao[icao]
+        assert eng.active_runway == published
+        gnd = next(
+            s
+            for s in p.router.stations
+            if s.facility.upper() == "GROUND" and s.airport_icao == icao
+        )
+        p.set_tuned_freq(float(gnd.frequency_mhz))
+        taxi = p.speech.handle_text(
+            f"{gnd.callsign}, Viper 11, request taxi",
+            freq_mhz=float(gnd.frequency_mhz),
+        )
+        assert eng.active_runway == published
+        assert eng.atis_letter == "G"
+        assert f"runway {published}" in taxi.message.text
+        assert reciprocal not in taxi.message.text
+
+        p.ingest_frame(
+            TelemetryFrame.from_dict(
+                {
+                    "seq": 1,
+                    "model_time": 5.0,
+                    "weather": {"wind": None, "pressure": 760},
+                    "ownship": {
+                        "name": "Viper",
+                        "lat": eng.airport_lat,
+                        "lon": eng.airport_lon,
+                        "alt": 30,
+                        "heading_deg": 220,
+                    },
+                }
+            )
+        )
+        assert eng.active_runway == published
+        assert eng.atis_letter == "G"
+
+    p = Platform(kneeboard=False, callsign="Viper 11")
+    eng = p.atc_by_icao["URKK"]
+    gnd = next(
+        s
+        for s in p.router.stations
+        if s.facility.upper() == "GROUND" and s.airport_icao == "URKK"
+    )
+    p.set_tuned_freq(float(gnd.frequency_mhz))
+    p.speech.handle_text(
+        f"{gnd.callsign}, Viper 11, request taxi",
+        freq_mhz=float(gnd.frequency_mhz),
+    )
+    # Air moving toward 220 → meteorological wind from ~040, headwind on 05R.
+    speed_mps = 6.2
+    to_rad = math.radians(220.0)
+    p.world.weather = {
+        "wind": {"x": speed_mps * math.cos(to_rad), "z": speed_mps * math.sin(to_rad)}
+    }
+    amend = p.speech.handle_text(
+        f"{gnd.callsign}, Viper 11, holding short",
+        freq_mhz=float(gnd.frequency_mhz),
+    )
+    assert eng.active_runway == "05R"
+    assert eng.atis_letter == "H"
+    assert "05R" in amend.message.text
+    assert "amend" in amend.message.text.lower() or "amendment" in amend.message.text.lower()
+
+
 def test_crosswind_hysteresis_keeps_active_runway():
     eng = _batumi_engine(active_runway="13")
     # Pure crosswind ~217°: both runways similar; keep 13.
