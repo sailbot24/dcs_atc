@@ -85,6 +85,19 @@ def test_ifr_to_tbilisi_is_not_cleared_back_to_batumi():
     assert "cleared to UGTB" in r.message.text
 
 
+def test_ifr_without_named_dest_is_not_cleared_back_to_the_called_field():
+    """Bare 'request IFR' on Tbilisi Clearance must not file UGTB back to itself."""
+    p = Platform(kneeboard=False, callsign="Viper 11")
+    r = p.speech.handle_text(
+        "Tbilisi Clearance, Viper 11, request IFR clearance",
+        freq_mhz=136.75,
+    )
+    assert r.message.clearance is not None
+    assert r.message.clearance.kind == "ifr"
+    assert r.message.clearance.text_items.get("dest") == "UGKO"
+    assert "UGTB" not in r.message.text
+
+
 def test_ifr_unknown_destination_is_not_rewritten_to_kutaisi():
     p = Platform(kneeboard=False, callsign="Viper 11")
     r = p.speech.handle_text(
