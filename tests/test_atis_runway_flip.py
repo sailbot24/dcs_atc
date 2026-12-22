@@ -170,6 +170,113 @@ def test_after_amend_ready_handoffs_tower_not_re_amend():
     assert "tower" in text or "contact" in text or "switch" in text
 
 
+def _apply_batumi_rwy31_wind(platform) -> None:
+    from bridge.ingest import TelemetryFrame
+
+    platform.ingest_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 20.0,
+                "ownship": {
+                    "name": "Viper_11",
+                    "lat": 41.61,
+                    "lon": 41.60,
+                    "alt": 8000,
+                    "heading_deg": 310,
+                    "type": "F-16C_50",
+                    "coalition_id": 2,
+                    "on_ground": False,
+                },
+                "weather": {"wind": {"x": -4.5, "y": 0.0, "z": 3.5}, "pressure": 29.92},
+                "units": [],
+            }
+        )
+    )
+
+
+def test_approach_and_landing_follow_atis_runway_after_wind_flip():
+    """RTB after a wind flip must not recover to the departure / published runway."""
+    from app.platform import Platform
+
+    p = Platform(kneeboard=False, callsign="Viper 11")
+    p.speech.handle_text("Batumi Ground, Viper 11, request taxi", freq_mhz=130.0)
+    takeoff = p.speech.handle_text(
+        "Batumi Tower, Viper 11, ready for departure", freq_mhz=131.0
+    )
+    assert "runway 13" in takeoff.message.text.lower()
+
+    _apply_batumi_rwy31_wind(p)
+    eng = p.atc_by_icao["UGSB"]
+    assert eng.active_runway == "31"
+    assert eng._state("Viper 11").runway == "13"
+
+    atis = p.speech.handle_text("Batumi Information", freq_mhz=131.825)
+    assert "31" in atis.message.text
+
+    approach = p.speech.handle_text(
+        "Batumi Approach, Viper 11, field in sight", freq_mhz=124.425
+    )
+    app_txt = approach.message.text.lower()
+    assert "runway 31" in app_txt
+    assert "runway 13" not in app_txt
+
+    land = p.speech.handle_text(
+        "Batumi Tower, Viper 11, request landing", freq_mhz=131.0
+    )
+    land_txt = land.message.text.lower()
+    assert "cleared to land" in land_txt
+    assert "runway 31" in land_txt
+    assert "runway 13" not in land_txt
+    assert eng._state("Viper 11").runway == "31"
+
+
+def test_air_start_approach_uses_live_atis_runway():
+    from app.platform import Platform
+
+    p = Platform(kneeboard=False, callsign="Viper 11")
+    _apply_batumi_rwy31_wind(p)
+    assert p.atc_by_icao["UGSB"].active_runway == "31"
+
+    approach = p.speech.handle_text(
+        "Batumi Approach, Viper 11, field in sight", freq_mhz=124.425
+    )
+    assert "runway 31" in approach.message.text.lower()
+    assert "runway 13" not in approach.message.text.lower()
+
+    land = p.speech.handle_text("Batumi Tower, Viper 11, inbound", freq_mhz=131.0)
+    assert "runway 31" in land.message.text.lower()
+    assert "cleared to land" in land.message.text.lower()
+
+
+def test_tower_takeoff_after_wind_flip_returns_to_ground():
+    """Holding short of the old runway: Tower must not clear a downwind takeoff."""
+    from app.platform import Platform
+
+    p = Platform(kneeboard=False, callsign="Viper 11")
+    taxi = p.speech.handle_text("Batumi Ground, Viper 11, request taxi", freq_mhz=130.0)
+    assert "runway 13" in taxi.message.text.lower()
+
+    _apply_batumi_rwy31_wind(p)
+    assert p.atc_by_icao["UGSB"].active_runway == "31"
+
+    takeoff = p.speech.handle_text(
+        "Batumi Tower, Viper 11, ready for departure", freq_mhz=131.0
+    )
+    text = takeoff.message.text.lower()
+    assert "cleared for takeoff" not in text
+    assert "runway 31" in text
+    assert "ground" in text
+    assert "130.000" in takeoff.message.text
+
+    amend = p.speech.handle_text(
+        "Batumi Ground, Viper 11, holding short", freq_mhz=130.0
+    )
+    amend_txt = amend.message.text.lower()
+    assert "31" in amend.message.text
+    assert "amend" in amend_txt or "taxi" in amend_txt
+
+
 def test_crosswind_hysteresis_keeps_active_runway():
     eng = _batumi_engine(active_runway="13")
     # Pure crosswind ~217°: both runways similar; keep 13.
