@@ -927,6 +927,9 @@ class ATCEngine:
         if intent.name == IntentName.LINE_UP or (
             intent.name in {IntentName.READY} and st.phase == "holding" and "hold" in (intent.transcript or "").lower()
         ):
+            stale = self._redirect_if_runway_changed(cs, st, station, world)
+            if stale is not None:
+                return stale
             clr = Clearance(kind="lineup", facility="TOWER", callsign=cs, runway=st.runway)
             st.phase = "lined_up"
             st.last_clearance = clr
@@ -945,6 +948,9 @@ class ATCEngine:
                 "push",
             }
         ):
+            stale = self._redirect_if_runway_changed(cs, st, station, world)
+            if stale is not None:
+                return stale
             # Military: prefer line-up first if still holding and they said ready without takeoff
             if (
                 self.style == "military"
@@ -1017,6 +1023,8 @@ class ATCEngine:
 
         if self._is_arrival(intent):
             st.phase = "inbound"
+            # Recovery must use the live ATIS runway, not the departure assignment.
+            st.runway = self.active_runway
             clr = Clearance(kind="landing", facility="TOWER", callsign=cs, runway=st.runway)
             st.last_clearance = clr
             world.add_clearance(unit_key, "TOWER", "landing", clr.model_dump())
@@ -1053,6 +1061,38 @@ class ATCEngine:
             callsign=cs,
             text=f"{cs}, {station.callsign}, {self.airport_name} tower, go ahead.",
         )
+
+    def _redirect_if_runway_changed(
+        self,
+        cs: str,
+        st: PilotATCState,
+        station: Station,
+        world: WorldState,
+    ) -> RadioMessage | None:
+        """Hold takeoff when ATIS flipped after taxi; send the jet back to Ground."""
+        if st.phase in {"apron", "started", "push"}:
+            st.runway = self.active_runway
+            return None
+        if not st.runway or st.runway == self.active_runway:
+            return None
+        if st.phase not in {"taxi", "holding", "lined_up"}:
+            return None
+        gnd = handoff_seq.resolve(
+            self.stations, "GROUND", airport_icao=self.airport_icao
+        )
+        verb = "Switch" if self.style == "military" else "Contact"
+        if gnd:
+            text = (
+                f"{cs}, {station.callsign}, runway change, runway {self.active_runway}, "
+                f"{verb.lower()} {gnd.callsign} {gnd.frequency_mhz:.3f} for amended taxi."
+            )
+            handoff_seq.arm_pending(world, gnd, from_facility="TOWER")
+        else:
+            text = (
+                f"{cs}, {station.callsign}, runway change, runway {self.active_runway}, "
+                f"contact ground for amended taxi."
+            )
+        return RadioMessage(facility=station.callsign, callsign=cs, text=text)
 
     @staticmethod
     def _is_arrival(intent: Intent) -> bool:

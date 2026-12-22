@@ -164,6 +164,7 @@ class Platform:
             default_origin="UGSB",
             stations=stations,
             airport_meta=airport_meta,
+            atc_by_icao=self.atc_by_icao,
             discipline=self.discipline,
         )
         jt = agencies["jtac"]

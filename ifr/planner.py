@@ -139,12 +139,15 @@ class IFREngine:
         *,
         stations: list[Station] | None = None,
         airport_meta: dict[str, dict[str, Any]] | None = None,
+        atc_by_icao: dict[str, Any] | None = None,
         discipline: RadioDiscipline | None = None,
     ) -> None:
         self.planner = planner
         self.default_origin = default_origin
         self.stations = list(stations or [])
         self.airport_meta = airport_meta or {}
+        # Live ATIS runway lives on the airport ATC engine after a wind flip.
+        self.atc_by_icao = atc_by_icao or {}
         self.discipline = discipline or RadioDiscipline.from_env()
         self._pilots: dict[str, IFRPilotState] = {}
 
@@ -168,7 +171,13 @@ class IFREngine:
         return None, None
 
     def _runway(self, icao: str | None) -> str:
-        meta = self.airport_meta.get((icao or "").upper(), {})
+        key = (icao or "").upper()
+        eng = self.atc_by_icao.get(key)
+        if eng is not None:
+            live = getattr(eng, "active_runway", None)
+            if live:
+                return str(live)
+        meta = self.airport_meta.get(key, {})
         return str(meta.get("active_runway") or "13")
 
     def _next(
