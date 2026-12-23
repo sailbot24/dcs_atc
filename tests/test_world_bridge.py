@@ -354,3 +354,62 @@ def test_neutral_coalition_is_not_a_cas_target_or_awacs_hostile():
     }
     task = director.assign_on_checkin(air_only, callsign="Colt 11", aircraft_id="A-10C_2")
     assert task.kind == "hold"
+
+
+def _fuel_frame(*, fuel: dict, type_name: str = "F-16C_50") -> TelemetryFrame:
+    return TelemetryFrame.from_dict(
+        {
+            "seq": 1,
+            "model_time": 1.0,
+            "ownship": {
+                "name": "Viper_11",
+                "lat": 41.70,
+                "lon": 41.80,
+                "alt": 6000,
+                "heading_deg": 90,
+                "type": type_name,
+                "type_name": type_name,
+                "coalition_id": 2,
+                "on_ground": False,
+            },
+            "fuel": fuel,
+            "units": [],
+        }
+    )
+
+
+def test_ff_fuel_fraction_scales_to_kg():
+    """F-16 Export fuel_internal=1.0 means full tanks, not 1 kg."""
+    world = WorldState()
+    world.apply_frame(
+        _fuel_frame(
+            fuel={
+                "fuel_kg": 1.0,
+                "fuel_internal_kg": 1.0,
+                "fuel_external_kg": 0.0,
+                "fuel_source": "engine",
+            }
+        )
+    )
+    assert world.ownship is not None
+    assert world.ownship.fuel_kg is not None
+    assert abs(world.ownship.fuel_kg - 3249.0) < 1.0
+
+
+def test_kg_fuel_sample_is_not_rescaled():
+    world = WorldState()
+    world.apply_frame(_fuel_frame(fuel={"fuel_kg": 2500, "fuel_internal_kg": 2500}))
+    assert world.ownship is not None
+    assert world.ownship.fuel_kg == 2500.0
+
+
+def test_fraction_fuel_without_airframe_is_dropped():
+    world = WorldState()
+    world.apply_frame(
+        _fuel_frame(
+            fuel={"fuel_kg": 0.85, "fuel_internal_kg": 0.85, "fuel_source": "engine"},
+            type_name="UnknownJet",
+        )
+    )
+    assert world.ownship is not None
+    assert world.ownship.fuel_kg is None

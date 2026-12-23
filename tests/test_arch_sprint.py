@@ -406,6 +406,98 @@ def test_set_aircraft_fighter_checkin_tasks_cap_not_cas():
     assert "cas" not in msg.message.text.lower()
 
 
+def test_full_f16_fraction_fuel_does_not_bingo_rtb():
+    """Live F-16 LoGetEngineInfo fuel is a 0–1 fraction. 1.0 must not task RTB."""
+    p = Platform(theater="caucasus", callsign="Viper 11", aircraft_id="F-16C_50", kneeboard=False)
+    p.world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 1,
+                "ownship": {
+                    "name": "Viper_11",
+                    "lat": 41.70,
+                    "lon": 41.80,
+                    "alt": 6000,
+                    "heading_deg": 90,
+                    "type": "F-16C_50",
+                    "type_name": "F-16C_50",
+                    "coalition_id": 2,
+                    "on_ground": False,
+                },
+                "fuel": {
+                    "fuel_kg": 1.0,
+                    "fuel_internal_kg": 1.0,
+                    "fuel_external_kg": 0.0,
+                    "fuel_source": "engine",
+                },
+                "payload": {"stations": [{"name": "AIM-120C"}]},
+                "units": [
+                    {
+                        "id": "bandit",
+                        "name": "MiG_1",
+                        "lat": 41.80,
+                        "lon": 41.90,
+                        "alt": 7000,
+                        "heading_deg": 180,
+                        "human": False,
+                        "ai": True,
+                        "born": True,
+                        "coalition_id": 1,
+                        "type": "1",
+                    }
+                ],
+            }
+        )
+    )
+    assert p.world.ownship is not None
+    assert p.world.ownship.fuel_kg is not None
+    assert p.world.ownship.fuel_kg > 800
+    msg = p.speech.handle_text("Overlord, Viper 11 checking in", freq_mhz=251.0)
+    assert p.awacs.director.active_task is not None
+    assert p.awacs.director.active_task.kind == "cap"
+    assert "rtb" not in msg.message.text.lower()
+    assert "bingo" not in msg.message.text.lower()
+
+
+def test_low_f16_fraction_fuel_still_rtb():
+    p = Platform(theater="caucasus", callsign="Viper 11", aircraft_id="F-16C_50", kneeboard=False)
+    p.world.apply_frame(
+        TelemetryFrame.from_dict(
+            {
+                "seq": 1,
+                "model_time": 1,
+                "ownship": {
+                    "name": "Viper_11",
+                    "lat": 41.70,
+                    "lon": 41.80,
+                    "alt": 6000,
+                    "heading_deg": 90,
+                    "type": "F-16C_50",
+                    "type_name": "F-16C_50",
+                    "coalition_id": 2,
+                    "on_ground": False,
+                },
+                "fuel": {
+                    "fuel_kg": 0.15,
+                    "fuel_internal_kg": 0.15,
+                    "fuel_external_kg": 0.0,
+                    "fuel_source": "engine",
+                },
+                "units": [],
+            }
+        )
+    )
+    # 0.15 * 3249 kg ≈ 487 kg, below the 800 kg bingo line.
+    assert p.world.ownship is not None
+    assert p.world.ownship.fuel_kg is not None
+    assert p.world.ownship.fuel_kg < 800
+    msg = p.speech.handle_text("Overlord, Viper 11 checking in", freq_mhz=251.0)
+    assert p.awacs.director.active_task is not None
+    assert p.awacs.director.active_task.kind == "rtb"
+    assert "rtb" in msg.message.text.lower() or "bingo" in msg.message.text.lower()
+
+
 def test_bare_checkin_tasks():
     p = Platform(theater="caucasus", callsign="Colt 11", aircraft_id="A-10C_2", kneeboard=False)
     p.world.apply_frame(

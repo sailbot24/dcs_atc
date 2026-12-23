@@ -104,6 +104,37 @@ def is_neutral_coalition(value: Any) -> bool:
     return coalition_int(value) == 0
 
 
+# Internal fuelMassMax (kg) for modules this app flies. Full-fidelity Export
+# reports LoGetEngineInfo fuel as a 0–1 fraction (1 = full; bags can push it
+# above 1). FC3 reports kilograms. Values at or below this cap are treated as
+# a fraction so a full jet is not scored as 1 kg and sent home as bingo.
+_FRACTION_FUEL_MAX = 5.0
+_INTERNAL_FUEL_KG: dict[str, float] = {
+    "A-10C": 5029.0,
+    "A-10C_2": 5029.0,
+    "A-10CII": 5029.0,
+    "F-16C": 3249.0,
+    "F-16C_50": 3249.0,
+    "FA-18C_hornet": 4900.0,
+    "F/A-18C": 4900.0,
+    "F-15ESE": 10245.53,
+    "AH-64D_BLK_II": 1140.0,
+}
+
+
+def _internal_fuel_capacity_kg(type_name: str | None) -> float | None:
+    if not type_name:
+        return None
+    raw = str(type_name).strip()
+    if raw in _INTERNAL_FUEL_KG:
+        return _INTERNAL_FUEL_KG[raw]
+    upper = raw.upper()
+    for key, kg in _INTERNAL_FUEL_KG.items():
+        if key.upper() == upper:
+            return kg
+    return None
+
+
 def _track_kind(unit: dict[str, Any], alt_m: float) -> str | None:
     """Classify a picture track as air or ground, or None to drop it.
 
@@ -280,6 +311,7 @@ class WorldState:
                 r1, r2 = self._radio_pair(self.radios)
                 fuel_fields = self._fuel_fields(fuel_info, o)
                 weap_fields = self._weapons_fields(self.payload, o)
+                module = _ownship_module(o)
                 self.ownship = Ownship(
                     unit_key=unit_key,
                     callsign=self._callsign_from_name(name),
@@ -289,7 +321,7 @@ class WorldState:
                     heading_deg=float(o.get("heading_deg") or 0.0),
                     on_ground=bool(o.get("on_ground", True)),
                     coalition_id=o.get("coalition_id"),
-                    type_name=_ownship_module(o),
+                    type_name=module,
                     freq_mhz=r1 or r2,
                     radio1_mhz=r1,
                     radio2_mhz=r2,
@@ -327,7 +359,10 @@ class WorldState:
             for t in new_tracks.values():
                 if t.human and (abs(t.lat) > 0.01 or abs(t.lon) > 0.01):
                     r1, r2 = self._radio_pair(self.radios)
-                    fuel_fields = self._fuel_fields(fuel_info, frame.ownship or {})
+                    fuel_fields = self._fuel_fields(
+                        fuel_info,
+                        {**(frame.ownship or {}), **t.raw, "type_name": _ownship_module(t.raw)},
+                    )
                     weap_fields = self._weapons_fields(self.payload, frame.ownship or {})
                     self.ownship = Ownship(
                         unit_key=t.id,
@@ -356,7 +391,10 @@ class WorldState:
             self.ownship.radio2_mhz = r2
             if r1 or r2:
                 self.ownship.freq_mhz = r1 or r2
-            fuel_fields = self._fuel_fields(fuel_info, frame.ownship or {})
+            own_fuel = dict(frame.ownship or {})
+            if self.ownship.type_name and not own_fuel.get("type_name"):
+                own_fuel["type_name"] = self.ownship.type_name
+            fuel_fields = self._fuel_fields(fuel_info, own_fuel)
             weap_fields = self._weapons_fields(self.payload, frame.ownship or {})
             for k, v in {**fuel_fields, **weap_fields}.items():
                 setattr(self.ownship, k, v)
@@ -465,11 +503,42 @@ class WorldState:
         if total is None and (internal is not None or external is not None):
             total = (internal or 0.0) + (external or 0.0)
         if total is not None:
+            converted = WorldState._fuel_fraction_to_kg(total, internal, external, o)
+            if converted is None:
+                # Fraction with no known tank size: do not treat 0.85 as 0.85 kg.
+                return out
+            total, internal, external = converted
             out["fuel_kg"] = total
             out["fuel_internal_kg"] = internal
             out["fuel_external_kg"] = external
             out["fuel_source"] = str(src.get("fuel_source") or o.get("fuel_source") or "jet")
         return out
+
+    @staticmethod
+    def _fuel_fraction_to_kg(
+        total: float,
+        internal: float | None,
+        external: float | None,
+        own: dict[str, Any],
+    ) -> tuple[float, float | None, float | None] | None:
+        """Scale a full-fidelity 0–1 fuel sample to kg. Leave kilogram samples alone.
+
+        Returns None when the sample looks like a fraction but the airframe
+        capacity is unknown — caller must drop the sample rather than bingo.
+        """
+        samples = [v for v in (total, internal, external) if v is not None]
+        if not samples or max(samples) > _FRACTION_FUEL_MAX or max(samples) <= 0.0:
+            return total, internal, external
+        cap = _internal_fuel_capacity_kg(_ownship_module(own) or own.get("type_name") or own.get("type"))
+        if cap is None:
+            return None
+        scaled_internal = None if internal is None else float(internal) * cap
+        scaled_external = None if external is None else float(external) * cap
+        if scaled_internal is not None or scaled_external is not None:
+            scaled_total = (scaled_internal or 0.0) + (scaled_external or 0.0)
+        else:
+            scaled_total = float(total) * cap
+        return scaled_total, scaled_internal, scaled_external
 
     @staticmethod
     def _weapons_fields(payload: dict[str, Any] | None, own: dict[str, Any] | None) -> dict[str, Any]:
