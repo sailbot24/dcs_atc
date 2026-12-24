@@ -19,7 +19,7 @@ from radio.router import RadioRouter, Station
 from speech.asr import DEFAULT_ASR_ENGINE, build_asr, normalize_asr_engine
 from speech.pipeline import SpeechPipeline
 from speech.tts import LocalTTS
-from world.state import WorldState
+from world.state import Ownship, WorldState, _haversine_nm
 
 log = logging.getLogger("dcs_atc.platform")
 
@@ -46,6 +46,53 @@ def sortie_restarted(
     except (TypeError, ValueError):
         return False
     return prev_model_time > 15.0 and model_time + 5.0 < prev_model_time
+
+
+# Fastest DCS jets are well under this. Used only to size a teleport gate.
+_MAX_PLAUSIBLE_KT = 900.0
+_MIN_TELEPORT_NM = 2.0
+_TOUCHDOWN_JUMP_NM = 0.35
+_TOUCHDOWN_ALT_DROP_FT = 800.0
+
+
+def _valid_fix(lat: float, lon: float) -> bool:
+    return abs(lat) > 0.01 or abs(lon) > 0.01
+
+
+def ownship_respawned(
+    prev: Ownship | None,
+    current: Ownship | None,
+    prev_model_time: float,
+    model_time: float,
+) -> bool:
+    """True when Export teleports the jet, as DCS does on respawn or a slot change.
+
+    Mission retry rewinds the clock and is handled separately. Respawn keeps the
+    mission name and advancing time, but places the jet back on a ramp. Leaving
+    the old taxi/takeoff phase and flight strip makes the next Ground call
+    "say intentions" or "unable, wrong airport".
+    """
+    if prev is None or current is None:
+        return False
+    if not _valid_fix(prev.lat, prev.lon) or not _valid_fix(current.lat, current.lon):
+        return False
+    try:
+        dt = max(0.0, float(model_time) - float(prev_model_time))
+    except (TypeError, ValueError):
+        dt = 0.0
+    jump_nm = _haversine_nm(prev.lat, prev.lon, current.lat, current.lon)
+    # 0.2 s frames move << 0.1 nm. A long telemetry gap still cannot cover
+    # a Caucasus field-to-field hop at this speed gate.
+    allowed_nm = max(_MIN_TELEPORT_NM, dt * (_MAX_PLAUSIBLE_KT / 3600.0) * 2.0)
+    if jump_nm > allowed_nm:
+        return True
+    # Crash then respawn near the same field: airborne → ramp in one frame.
+    if (not prev.on_ground) and current.on_ground:
+        if jump_nm > _TOUCHDOWN_JUMP_NM:
+            return True
+        if (prev.alt_ft - current.alt_ft) > _TOUCHDOWN_ALT_DROP_FT:
+            return True
+    return False
 
 
 class Platform:
@@ -309,15 +356,33 @@ class Platform:
         """
         prev_mission = self.world.mission_name
         prev_time = self.world.model_time
+        prev_own = self.world.ownship
+        prev_fix = None
+        if prev_own is not None:
+            prev_fix = Ownship(
+                unit_key=prev_own.unit_key,
+                callsign=prev_own.callsign,
+                lat=prev_own.lat,
+                lon=prev_own.lon,
+                alt_ft=prev_own.alt_ft,
+                on_ground=prev_own.on_ground,
+            )
         restarted = sortie_restarted(prev_mission, prev_time, frame)
         self.world.apply_frame(frame)
         # Wind-driven ATIS runway flip (silent); mid-taxi amend phrases on Ground TX.
         for eng in self.atc_by_icao.values():
             eng.sync_runway_from_weather(self.world)
-        if not restarted:
+        respawned = ownship_respawned(
+            prev_fix,
+            self.world.ownship,
+            prev_time,
+            frame.model_time,
+        )
+        if not restarted and not respawned:
             return False
         log.info(
-            "mission restart prev=%s t=%.1f now=%s t=%.1f — clearing sortie",
+            "sortie reset reason=%s prev=%s t=%.1f now=%s t=%.1f — clearing sortie",
+            "mission_restart" if restarted else "respawn",
             prev_mission,
             prev_time,
             frame.mission_name,
