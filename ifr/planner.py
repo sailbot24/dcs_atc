@@ -10,7 +10,7 @@ from radio import handoff as handoff_seq
 from radio import strip as flight_strip
 from radio.phraseology import message_from_clearance
 from radio.router import Station
-from world.state import WorldState
+from world.state import WorldState, nearest_airport
 
 
 @dataclass
@@ -171,6 +171,35 @@ class IFREngine:
         meta = self.airport_meta.get((icao or "").upper(), {})
         return str(meta.get("active_runway") or "13")
 
+    def _center_dest(self, world: WorldState, plan: RoutePlan | None) -> str | None:
+        """Arrival field for Center → Approach.
+
+        A filed IFR dest wins. Civil VFR that never called Clearance has no
+        plan, and Center used to pass dest=None into the ladder. ``find_station``
+        then returned the first APPROACH in the theater list (Batumi), so
+        Kutaisi/Tbilisi recoveries were sent to the wrong field. Prefer the
+        strip dest/origin, then the nearest field under the jet.
+        """
+        if plan and plan.dest:
+            return str(plan.dest).upper()
+        strip = flight_strip.get_strip(world)
+        if strip:
+            dest = strip.dest_icao or strip.origin_icao
+            if dest:
+                return str(dest).upper()
+        own = world.ownship if world is not None else None
+        if own is None:
+            return None
+        hit = nearest_airport(
+            float(own.lat),
+            float(own.lon),
+            list(self.airport_meta.values()),
+            max_nm=80.0,
+        )
+        if hit and hit.get("icao"):
+            return str(hit["icao"]).upper()
+        return None
+
     def _next(
         self,
         current: str,
@@ -283,7 +312,7 @@ class IFREngine:
 
         if facility == "CENTER":
             plan = pilot.plan
-            dest = plan.dest if plan else None
+            dest = self._center_dest(world, plan)
             alt = plan.altitude_ft if plan else None
             clr = Clearance(
                 kind="departure",
@@ -300,7 +329,14 @@ class IFREngine:
             )
             alt_txt = f", climb and maintain {alt}" if alt else ""
             msg.text = f"{cs}, {station.callsign}, radar contact{alt_txt}, proceed as cleared."
-            nxt = self._next("CENTER", origin=plan.origin if plan else origin, dest=dest)
+            origin_icao = plan.origin if plan else origin
+            strip = flight_strip.get_strip(world)
+            if strip and strip.origin_icao:
+                origin_icao = strip.origin_icao
+            # No dest → do not hand to the first theater Approach (Batumi).
+            nxt = (
+                self._next("CENTER", origin=origin_icao, dest=dest) if dest else None
+            )
             handoff_seq.append_contact(
                 msg, nxt, style=pilot.style or style, world=world, from_facility="CENTER"
             )
