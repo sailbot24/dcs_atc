@@ -124,10 +124,14 @@ def _allowed_icao(strip: FlightStrip, facility: str) -> set[str]:
             allowed.add(dest)
         return allowed
     if fac in {"GROUND", "TOWER", "ATIS"}:
-        if strip.leg == "inbound":
+        # Approach is what flips the strip to inbound. Fields with no Approach
+        # are handed dest Tower from Center (or AWACS RTB). That Tower must
+        # answer while the strip is still enroute/tactical, or recovery loops
+        # on "unable, contact <same Tower>".
+        if strip.leg in {"inbound", "enroute", "tactical"}:
             if dest:
                 allowed.add(dest)
-            elif origin:
+            if origin:
                 allowed.add(origin)
         elif origin:
             allowed.add(origin)
